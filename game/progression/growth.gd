@@ -1,0 +1,266 @@
+extends RefCounted
+
+const L = preload("res://locale.gd")
+
+const TITLES := ["数字新手","逻辑学徒","解题能手","推理达人","逻辑专家","数字大师","推理大师","逻辑宗师","格界贤者","智慧之星","格界传奇","聪明格之王"]
+const RARITY := ["普通","优秀","稀有","史诗","传说"]
+const STEPS := [1,6,11,21,31,41,51,61,71,81,91,100]
+const TASK_NAMES := {"win":"完成游戏","clean":"零错误通关","solo":"无辅助通关","perfect":"三星通关","daily":"完成今日挑战","practice":"完成推理精选","grid":"完成指定棋盘","level":"完成指定难度"}
+var catalog: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/achievements.json"))
+var by_id := {}
+var p: Dictionary
+var data: Dictionary
+var slots: Dictionary
+var practice: Array
+const SKILLS := {"line_single":0,"cage_single":0,"single":0,"hidden_single":1,"naked_2":2,"hidden_2":3,"naked_3":4,"hidden_3":4,"lock":5,"sum":6,"parity":7,"joint":8,"contradiction":9}
+var techniques: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/skills.json"))
+
+func observe(rule: String) -> void:
+	if SKILLS.has(rule): event("skill"+str(SKILLS[rule]))
+
+func award_techniques(id: String) -> void:
+	for rule in techniques.get(id,[]):
+		if SKILLS.has(rule): high("skill"+str(SKILLS[rule]))
+
+var notices := []
+var today := ""
+var rollback := false
+var level := 1
+var progress := 0
+
+
+static func shift(date: String, days: int) -> String:
+	return Time.get_date_string_from_unix_time(Time.get_unix_time_from_datetime_string(date+"T00:00:00")+86400*days)
+
+static func month_size(month: String) -> int:
+	for d in range(28,32):
+		if shift(month+"-01",d).left(7) != month: return d
+	return 31
+
+static func base(id: String) -> String:
+	var parts := id.split("/")
+	return parts[0]+"/"+parts[1]
+
+func _init(save: Dictionary, positions: Dictionary, featured: Array, date: String) -> void:
+	data = save
+	slots = positions
+	practice = featured
+	for a in catalog: by_id[a.id] = a
+	var migrate := not data.has("growth")
+	if migrate:
+		data.growth = {"xp":0,"stats":{},"earned":{},"stars":{},"attempted":{},"solo_sets":{},
+			"active":{},"gold_days":{},"months":{},"chain":[],"serial":0,"paid":{},
+			"name":"聪明格玩家","title":"","pins":[],"theme":0,"avatar":0,"frame":0,"font":0,
+			"effects":true,"last":"","seconds":0.0,"history":[],"tasks":[],"bonus":false,"repeat":0}
+	p = data.growth
+	update_level()
+	if migrate:
+		for id in data.wins:
+			var puzzle := base(id)
+			p.attempted[puzzle] = true
+			if slots.has(puzzle): mark(puzzle,1,false)
+		for id in data.games:
+			p.attempted[base(id)] = true
+			data.games[id].legacy = true
+		for day in data.days: count_month(day)
+		p.stats.daily = data.days.size()
+	if not p.has("techniques_v1"):
+		for id in p.solo_sets: award_techniques(id)
+		for id in p.stars:
+			if p.stars[id]==3: award_techniques(id)
+		p.techniques_v1 = true
+	roll(date)
+	evaluate()
+
+func count_month(date: String) -> void:
+	var month := date.left(7)
+	p.months[month] = p.months.get(month,0)+1
+	if p.months[month] == month_size(month): add("cups")
+
+func update_level() -> void:
+	level = 1
+	progress = p.xp
+	while level < 100 and progress >= 50+level*20:
+		progress -= 50+level*20
+		level += 1
+
+func title() -> String:
+	if p.earned.has(p.title): return L.t(by_id[p.title].name)
+	return L.t(TITLES[STEPS.bsearch(level,false)-1])
+
+func add(metric: String, amount:=1) -> void:
+	p.stats[metric] = p.stats.get(metric,0)+amount
+
+func high(metric: String, count:=1) -> void:
+	p.stats[metric] = maxi(p.stats.get(metric,0),count)
+
+func event(metric: String) -> void:
+	if not p.stats.has(metric):
+		high(metric)
+		evaluate()
+
+func evaluate() -> void:
+	var before := level
+	for a in catalog:
+		if p.earned.has(a.id): continue
+		if a.metric == "badges": p.stats.badges = p.earned.size()
+		if p.stats.get(a.metric,0) < a.target: continue
+		p.earned[a.id] = today
+		p.xp += int(a.xp)
+		notices.append(L.t(a.name)+" +"+str(int(a.xp)))
+		if p.pins.size() < 3: p.pins.append(a.id)
+	update_level()
+	if level > before: notices.append(L.t("升至 Lv.")+str(level))
+
+func roll(date: String) -> void:
+	today = date
+	rollback = date < p.last
+	if rollback or date == p.last: return
+	p.last = date
+	p.repeat = 0
+	p.bonus = false
+	var day := int(Time.get_unix_time_from_datetime_string(date+"T00:00:00")/86400)
+	var pool := ["clean","solo","grid","level"]
+	if p.stars.size() >= 10: pool.append_array(["perfect","practice"])
+	var daily_ok: bool = p.stars.size() >= 10 or day%5 < 2
+	var chosen: Array = ["win",pool[day%pool.size()],"daily" if day%2 and daily_ok else pool[(day+1)%pool.size()]]
+	p.tasks = []
+	for i in 3:
+		var kind: String = chosen[i]
+		var desc: String = TASK_NAMES[kind]
+		var arg := -1
+		if kind == "level":
+			arg = day%(3 if p.stars.size()>=10 else 2)
+			desc = "完成"+["入门","简单","普通"][arg]+"题"
+		if kind == "grid":
+			arg = 3+day%(4 if p.stars.size()>=10 else 2)
+			desc = "完成 %d×%d 题目" % [arg,arg]
+		p.tasks.append({"kind":kind,"arg":arg,"desc":desc,"goal":2 if i==0 and level>2 else 1,"count":0,"xp":10+i*10})
+
+func task_label(task: Dictionary) -> String:
+	if not L.english: return task.desc
+	if task.kind=="grid": return "Solve a %d×%d grid" % [task.arg,task.arg]
+	if task.kind=="level": return "Solve a %s puzzle" % ["starter","easy","medium"][task.arg]
+	return L.t(TASK_NAMES[task.kind])
+
+func task_rewards(flags: Dictionary) -> void:
+	for t in p.tasks:
+		if t.count >= t.goal or not flags[t.kind]: continue
+		t.count += 1
+		if t.count == t.goal:
+			p.xp += t.xp
+			notices.append(task_label(t)+" +"+str(t.xp))
+	if not p.bonus and p.tasks.all(func(t): return t.count == t.goal):
+		p.bonus = true
+		p.xp += 30
+		notices.append(L.t("全部任务 +30"))
+
+func run_length(days: Dictionary) -> int:
+	var date := today if days.has(today) else shift(today,-1)
+	var length := 0
+	while days.has(date):
+		length += 1
+		date = shift(date,-1)
+	return length
+
+func begin(id: String, state: Dictionary, resets:=0) -> void:
+	if not state.has("session"):
+		p.serial += 1
+		state.session = p.serial
+		state.first = not p.attempted.has(base(id))
+		state.resets = resets
+		state.aids = []
+		state.pencil_used = false
+		p.attempted[base(id)] = true
+	if data.mode == 0: assist(state,"即时纠错")
+	if state.get("legacy",false): assist(state,"旧局记录不全")
+
+func assist(state: Dictionary, reason: String) -> void:
+	if reason not in state.aids: state.aids.append(reason)
+
+func mark(id: String, stars: int, solo: bool) -> void:
+	var n := int(id[0])
+	var diff: int = slots[id][0]
+	var old: int = p.stars.get(id,0)
+	if not old:
+		add("unique")
+		add("size"+str(n))
+		add("diff"+str(diff))
+		if diff == 4:
+			add("expert"+str(n))
+			if p.stats["expert"+str(n)] == 10: add("expert_sizes")
+	if stars == 3 and old < 3:
+		add("perfect")
+		if diff == 4: add("expert_perfect")
+	if solo: award_techniques(id)
+	if solo and not p.solo_sets.has(id):
+		p.solo_sets[id] = true
+		if id in practice: add("practice")
+	add("stars",maxi(0,stars-old))
+	p.stars[id] = maxi(old,stars)
+
+func settle(key: String, s: Dictionary, date: String) -> Dictionary:
+	if p.paid.has(s.session) or not data.games.has(key) or data.games[key].session != s.session: return {}
+	p.paid[s.session] = true
+	roll(date)
+	var previous: int = p.xp
+	var id := base(key)
+	var n := int(id[0])
+	var diff: int = slots[id][0]
+	var daily := key.count("/") == 2
+	var day := key.split("/")[2] if daily else ""
+	var fresh: bool = not p.stars.has(id)
+	var today_win := day == today
+	var first_daily: bool = daily and not data.days.has(day) and day <= today and not rollback
+	var clean: bool = s.errors == 0 and not s.get("legacy",false)
+	var solo: bool = s.aids.is_empty()
+	var stars := 1+int(clean)+int(solo)
+	var best: float = data.wins.get(key,INF)
+	data.completed += 1
+	data.games.erase(key)
+	data.last = "" if data.games.is_empty() else data.games.keys().back()
+	data.wins[key] = minf(best,s.time)
+	mark(id,stars,solo)
+	if clean: high("clean")
+	if solo: high("solo")
+	if stars == 3:
+		if id in p.chain: p.chain.clear()
+		p.chain.append(id)
+		high("chain",p.chain.size())
+	else: p.chain.clear()
+	if solo and not s.pencil_used and n == 6 and diff == 4: high("mental")
+	if solo and s.first and fresh:
+		for a in catalog:
+			if a.metric.begins_with("speed"+str(n)+"x") and s.time <= int(a.metric.split("x")[1]):
+				high(a.metric)
+	high("retry",s.resets)
+	high("errors",s.errors)
+	var xp := roundi([5,10,20,30][n-3]*[1.0,1.2,1.5,2.0,2.5][diff]*(1.0+0.2*(stars-1)+0.5*int(first_daily)))
+	if not fresh and not first_daily:
+		xp = 0 if rollback else mini(50-p.repeat,roundi(xp*0.1))
+		p.repeat += xp
+	p.xp += xp
+	if not rollback:
+		if today.ends_with("-05-20"): high("may")
+		p.active[today] = true
+		high("active",p.active.size())
+		high("streak",run_length(p.active))
+		if first_daily:
+			data.days[day] = true
+			count_month(day)
+			high("daily",data.days.size())
+		if today_win and stars == 3:
+			p.gold_days[today] = true
+			high("daily_chain",run_length(p.gold_days))
+		var flags := {"win":true,"clean":clean,"solo":solo,"perfect":stars==3,"daily":today_win,"practice":id in practice,"level":false,"grid":false}
+		for t in p.tasks:
+			if t.kind == "grid": flags.grid = n == t.arg
+			if t.kind == "level": flags.level = diff == t.arg
+		task_rewards(flags)
+	evaluate()
+	var result := {"key":key,"day":today,"stars":stars,"time":s.time,"xp":p.xp-previous,"record":s.time<best,
+		"errors":s.errors,"hints":s.get("hints",0),"depth":s.get("depth",0),"inputs":s.get("inputs",0)}
+	p.history.push_front(result)
+	if p.history.size()>50: p.history.pop_back()
+	return result
+
