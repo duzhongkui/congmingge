@@ -17,9 +17,7 @@ func play(key: String, errors:=0, aid:=false, resets:=0) -> Dictionary:
 
 func _init() -> void:
 	var order = JSON.parse_string(FileAccess.get_file_as_string("res://order.json"))
-	for group in order:
-		if not group.contains("-"): continue
-		for id in order[group]: slots[id] = [int(group[2]),0]
+	slots = order.layouts
 	g = Growth.new(data,slots,order.practice,day)
 	var p: Dictionary = g.p
 	assert(p.stars["3-0/0"]==1 and not p.stats.has("perfect"))
@@ -58,7 +56,7 @@ func _init() -> void:
 	for a in g.catalog:
 		if not p.earned.has(a.id): print("MISSING ",a.id)
 	assert(p.earned.size()==100)
-	assert(p.stats.stars==15000 and g.level==100 and g.title()=="聪明格之王")
+	assert(p.stats.stars==15900 and g.level==100 and g.title()=="聪明格之王")
 	assert(g.p.history.size()==50)
 	print("PASS 100 achievements, XP, calendar, migration, replay")
 	quit()

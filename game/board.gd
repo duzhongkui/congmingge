@@ -51,6 +51,7 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var n: int = model.n
 	var step := SIDE/n
+	var dense := n>=7
 	var v: Array = model.state["values"]
 	var sel: int = model.selected
 	var bad: Dictionary = {} if preview_mode else model.conflicts(mode)
@@ -78,18 +79,21 @@ func _draw() -> void:
 		if i in lit: bg = (base if bg.a==0 else bg).lerp(accent,flash*0.5)
 		if bg.a and not preview_mode: draw_rect(Rect2(origin,Vector2.ONE*step),bg)
 		if not preview_mode and i == (sel if focus_step.is_empty() else focus_step.target):
-			draw_rect(Rect2(origin+Vector2.ONE*7,Vector2.ONE*(step-14)),accent,false,4)
+			var inset := 4 if dense else 7
+			draw_rect(Rect2(origin+Vector2.ONE*inset,Vector2.ONE*(step-2*inset)),accent,false,3 if dense else 4)
 		if bad.has(i):
-			draw_rect(Rect2(origin+Vector2.ONE*6,Vector2.ONE*(step-12)),skin.error,false,4)
-			var flag := origin+Vector2(step-18,18)
-			draw_circle(flag,11,skin.error)
-			draw_string(get_theme_default_font(),flag+Vector2(-3,6),"!",0,-1,17,base)
+			draw_rect(Rect2(origin+Vector2.ONE*5,Vector2.ONE*(step-10)),skin.error,false,3)
+			if not dense:
+				var flag := origin+Vector2(step-18,18)
+				draw_circle(flag,11,skin.error)
+				draw_string(get_theme_default_font(),flag+Vector2(-3,6),"!",0,-1,17,base)
 
 		var clue: bool = i==cage[1][0] and not model.fixed(i)
 		if clue:
 			var fs := clampi(int(step*0.25),24,36) if preview_mode or mini else clampi(int(step*0.22),22,30)
-			while fs>16 and font.get_string_size(cage[0],0,-1,fs).x>step-(41 if bad.has(i) else 20): fs-=1
-			draw_string(font,origin+Vector2(11,fs+6),cage[0],0,-1,fs,ink)
+			if dense: fs = 22 if preview_mode else 18
+			while fs>16 and font.get_string_size(cage[0],0,-1,fs).x>step-(41 if bad.has(i) and not dense else 20): fs-=1
+			draw_string(font,origin+(Vector2(8,fs+3) if dense else Vector2(11,fs+6)),cage[0],0,-1,fs,ink)
 		if v[i]:
 			draw_string(number_font,origin+Vector2(0,step*(0.79 if clue else 0.68)),str(v[i]),1,step,int(step*(0.46 if clue else 0.50)),skin.error if bad.has(i) else (ink if model.fixed(i) else accent))
 		elif not preview_mode:
@@ -101,14 +105,24 @@ func _draw() -> void:
 				var removed: bool = show_removals and focus_step.target == i and k+1 in focus_step.eliminate
 				if removed or notes & (2 << k):
 					var pos := origin + Vector2(k%cols*step/cols,step*(0.56+0.29*(k/cols)))
-					draw_string(font,pos,str(k+1),1,step/cols,clampi(int(step*0.21),21,33),skin.error if removed else skin.note)
-					if removed: draw_line(pos+Vector2(4,-8),pos+Vector2(step/cols-4,-8),skin.error,3)
+					var note_size := clampi(int(step*0.21),21,33)
+					if dense:
+						var spacing := (step-12)/3
+						note_size = int(spacing*(0.8 if clue else 0.95))
+						var row_height := (step-(30 if clue else 12))/3
+						pos = origin+Vector2(6+spacing*(k%3),step-9-row_height*(2-k/3))
+					var width := (step-12)/3 if dense else step/cols
+					draw_string(font,pos,str(k+1),1,width,note_size,skin.error if removed else skin.note)
+					if removed:
+						var dy := -note_size*0.35
+						draw_line(pos+Vector2(3,dy),pos+Vector2(width-3,dy),skin.error,2 if dense else 3)
 	for i in n*n:
 		var origin := Vector2(i%n,i/n)*step
 		var cage: Array = model.group[i]
 		var left: bool = i%n == 0 or model.group[i-1] != cage
 		var top: bool = i < n or model.group[i-n] != cage
-		draw_line(origin,origin+Vector2.DOWN*step,skin.line if left else skin.frame,6 if left else 2)
-		draw_line(origin,origin+Vector2.RIGHT*step,skin.line if top else skin.frame,6 if top else 2)
+		var thick := 4 if dense else 6
+		draw_line(origin,origin+Vector2.DOWN*step,skin.line if left else skin.frame,thick if left else 2)
+		draw_line(origin,origin+Vector2.RIGHT*step,skin.line if top else skin.frame,thick if top else 2)
 	draw_rect(Rect2(Vector2.ZERO,Vector2.ONE*SIDE),skin.line,false,6)
 

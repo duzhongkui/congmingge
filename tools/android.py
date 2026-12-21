@@ -19,8 +19,8 @@ APK = BUILD / "congmingge-debug.apk"
 symbols = """enumerate_cage candidates conflicts auto_notes explain get_puzzle
 mark award_techniques task_rewards count_month run_length observe settle
 _generate hidden_single propagate subset line_math contradiction smallest probe joint
-project allowed line_name location position_by_id update_level
-show_hint apply_hint close_hint set_size_choice set_level move_number group_id
+project allowed line_name location update_level
+show_hint apply_hint close_hint set_level move_number
 toggle_pen number_down number_release number_up input_digit confirm_reset daily_id
 lesson_answer update_clock""".split()
 names = {key:f"_cg{i:03x}" for i,key in enumerate(symbols)}

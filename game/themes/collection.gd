@@ -17,7 +17,7 @@ const META := {
 }
 # Background, panel, text, primary, player digits, selection, peers, cage, error, ornament.
 const PALETTES := {
-	"sky":"f2faff ffffff 183c63 196ce0 1164cd c3dafb e9f1fc 274768 c02b32 f59c24",
+	"sky":"f2faff ffffff 103254 105fc8 0956b8 c3dafb e9f1fc 274768 c02b32 f59c24",
 	"night":"101827 1d293d e3edff 95bcff b3d1ff 324c73 25354d b3c5de ff9caa f8d79a",
 	"forest":"e5f0e6 f8fcf5 183e33 14654d 0a6241 b6dfc6 dfefe3 274a3a aa2931 e8a92c",
 	"paper":"ebdcbf f8efd8 493522 825328 234a79 e9d09c f3e4c7 654a32 a22426 b65135",
@@ -96,7 +96,7 @@ static func palette(k: String) -> Dictionary:
 	for i in names.size(): p[names[i]] = Color(parts[i])
 	p.onkey = Color("#142136") if p.dark else Color.WHITE
 	p.edge = p.card.lerp(p.line,0.19)
-	p.soft = p.ink.lerp(p.card,0.24)
+	p.soft = p.ink.lerp(p.card,0.12 if k=="sky" else 0.24)
 	p.note = p.ink.lerp(p.card,0.13)
 	p.frame = p.line.lerp(p.card,0.54)
 	return p

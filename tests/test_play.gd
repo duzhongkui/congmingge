@@ -10,14 +10,50 @@ func _init() -> void:
 	run.call_deferred()
 
 func audit() -> void:
-	for node in ui.panel.get_children():
+	var scope: String = ui.page
+	var controls: Array = ui.panel.get_children()
+	if ui.page=="home":
+		scope = "home %d, %dpx" % [ui.data.home_layout,ui.panel.size.y]
+		controls = ui.panel.find_children("*","Control",true,false)
+	var bounds := Rect2(Vector2.ZERO,ui.panel.size).grow(1)
+	for node in controls:
 		if not (node is Label or node is Button): continue
-		if node.position.x+node.size.x>721 or node.position.y+node.size.y>ui.panel.size.y+1:
-			problems.append([ui.page,"bounds",node.text.left(30),node.position,node.size])
+		if not node.is_visible_in_tree(): continue
+		var transform: Transform2D = ui.panel.get_global_transform().affine_inverse()*node.get_global_transform()
+		var rect: Rect2 = transform*Rect2(Vector2.ZERO,node.size)
+		if not bounds.encloses(rect):
+			problems.append([scope,"bounds",node.text.left(30),rect])
 		if L.english and node.text!="简体中文" and ideograph.search(node.text):
-			problems.append([ui.page,"translation",node.text.left(60)])
+			problems.append([scope,"translation",node.text.left(60)])
+		if L.english and ui.page=="home" and ideograph.search(node.accessibility_name):
+			problems.append([scope,"accessibility",node.accessibility_name])
 		if node is Label and node.get_line_count()>node.get_visible_line_count():
-			problems.append([ui.page,"cut off",node.text.left(60)])
+			problems.append([scope,"cut off",node.text.left(60)])
+
+func audit_homes() -> void:
+	var original_size: Vector2 = ui.size
+	ui.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var first_layout: int = ui.data.home_layout
+	for height in [1280,1558]:
+		ui.size = Vector2(720,height)
+		ui.home()
+		for i in ui.HOME_COUNT:
+			assert(ui.panel.size.y==height and ui.data.home_layout==(first_layout+i)%ui.HOME_COUNT)
+			audit()
+			if ui.data.home_layout==5: # Orbit has a second face with the board.
+				ui.flip_orbit()
+				audit()
+			if ui.data.home_layout==7: # The handheld also displays totals in untimed mode.
+				var timer: bool = ui.data.timer
+				ui.data.timer = false
+				ui.home()
+				audit()
+				ui.data.timer = timer
+			ui.switch_layout()
+		assert(ui.data.home_layout==first_layout)
+	ui.size = original_size
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.home()
 
 func run() -> void:
 	for en in [true,false]:
@@ -36,40 +72,50 @@ func run() -> void:
 			audit()
 			ui.lesson_answer(digit)
 		assert(ui.page=="learned" and ui.data.intro)
-		for page in [ui.home,ui.stats,ui.settings,ui.choose,ui.hub.profile,ui.hub.calendar,ui.hub.rules,ui.hub.tasks,ui.hub.wardrobe,ui.hub.levels]:
+		for page in [ui.home,ui.stats,ui.settings,ui.swap,ui.hub.profile,ui.hub.calendar,ui.hub.rules,ui.hub.tasks,ui.hub.wardrobe,ui.hub.levels]:
 			page.call()
 			audit()
-		# The raw ID points into a file, the displayed grade comes from the rating index.
-		ui.select_size(5)
-		ui.set_level(3)
+		for i in 3:
+			ui.hub.select_section(i)
+			audit()
+			ui.hub.cups()
+			audit()
+			ui.home()
+		ui.beginner()
+		assert(ui.preview_key in ui.pools[3] and ui.data.games.is_empty())
+		audit()
+		ui.home()
+		audit_homes()
+		for i in range(1,ui.LEVELS.size()):
+			ui.set_level(i)
+			assert(int(ui.preview_key[0])==i+3 and ui.data.games.is_empty())
+			assert(L.t(ui.LEVELS[i]) in ui.description(ui.preview_key))
+			audit()
+		ui.set_level(2)
 		var first: String = ui.preview_key
-		assert(first in ui.order["5-3"] and ui.data.games.is_empty())
 		ui.set_level(4)
-		ui.set_level(3)
+		ui.set_level(2)
 		assert(first == ui.preview_key)
 		ui.swap()
-		assert(ui.preview_key != first and ui.preview_key in ui.order["5-3"])
+		assert(ui.preview_key != first and ui.preview_key in ui.pools[5])
 		ui.start(ui.preview_key)
-		assert(ui.key==ui.preview_key and ui.difficulty==3 and ui.model.n==5)
+		assert(ui.key==ui.preview_key and ui.model.n==5)
 		ui.leave()
-		ui.toggle_smart()
-		assert(ui.data.smart and ui.data.last in ui.data.games and ui.preview_key!=ui.data.last)
-		ui.size_menu()
-		audit()
-		ui.size_menu()
-		var sample := {"key":first,"time":7200,"inputs":20,"errors":0,"hints":0,"depth":0}
-		var recent := [sample,sample,sample]
-		assert(ui.Picker.adapt(recent,ui.position_by_id,5)==[5,4])
-		sample.errors = 6
-		sample.hints = 3
-		sample.depth = 2
-		assert(ui.Picker.adapt(recent,ui.position_by_id,5)==[5,2])
+		ui.set_level(3)
+		assert(ui.preview_key in ui.pools[6] and ui.data.games.size()==1)
+		ui.set_level(2)
+		assert(ui.preview_key==ui.key)
+		audit_homes()
 		for i in 10:
 			ui.hub.select_tab(i)
 			audit()
 		for a in ui.growth.catalog:
 			ui.hub.detail(a,false)
 			audit()
+		ui.start(ui.order["9-5"][0])
+		audit()
+		ui.note_menu()
+		audit()
 		ui.start(ui.order.practice[0])
 		audit()
 		ui.pick(ui.model.selected)

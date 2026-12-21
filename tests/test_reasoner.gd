@@ -52,7 +52,7 @@ func _init() -> void:
 			m.history(true)
 			assert(m.state["values"] == before[0])
 			trials += 1
-	assert(trials == 5000)
+	assert(trials == 5300)
 	print("PASS reordered play ",trials," fallback ",lookups)
 	quit()
 

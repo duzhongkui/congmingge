@@ -46,7 +46,7 @@ assert len(quality) == len(ratings)
 for n, entries in sorted(rows.items()):
     entries.sort()
     for j, (_,key,previous) in enumerate(entries):
-        level = j*5//len(entries)
+        level = previous if n >= 7 else j*5//len(entries)
         quality[key].update(level=level,changed_by=level-previous)
         index.setdefault(f"{n}-{level}",[]).append(key)
     print(n,collections.Counter(item[0][0] for item in entries))

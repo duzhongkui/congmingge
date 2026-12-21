@@ -41,7 +41,11 @@ def make(n, level):
             cells.append(rng.choice(near))
             free.remove(cells[-1])
         cells.sort()
-        cages.append([rng.choice(list(clues([sol[i] for i in cells]))), cells])
+        choices = list(clues([sol[i] for i in cells]))
+        if n >= 7:
+            choices = [c for c in choices if not c.endswith("×")
+                       or (len(cells) == 2 and int(c[:-1]) <= 48)]
+        cages.append([rng.choice(choices), cells])
     return [sol, cages]
 
 

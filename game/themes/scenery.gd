@@ -3,6 +3,8 @@ extends Control
 const Kit = preload("res://themes/collection.gd")
 var page: String
 var c: Dictionary
+var home_fill := Color.TRANSPARENT
+var scene_height := 0.0
 var artwork: Texture2D
 var material_tile: Texture2D
 
@@ -12,7 +14,7 @@ func _init(skin: Dictionary, where: String) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(720,1200)
 	if c.id=="sky":
-		artwork = load("res://themes/art/coast.webp" if page=="home" else "res://themes/art/coast_play.webp")
+		if page!="home": artwork = load("res://themes/art/coast_play.webp")
 	else: artwork = load("res://themes/art/"+c.id+".webp")
 	if c.id in ["chalk","paper","ink","wood"]:
 		material_tile = load("res://themes/art/"+c.id+"_grain.webp")
@@ -23,16 +25,27 @@ func _ready() -> void:
 static func board_top(height: float) -> int:
 	return roundi(195+(height-1280)*0.46)
 
+func home_scene(file: String, height: float, fill: Color) -> void:
+	if file: artwork = load("res://themes/art/"+file+".webp")
+	scene_height = height
+	home_fill = fill
+	queue_redraw()
+
 func coast(inset: Vector2,width: float) -> void:
+	if page=="home":
+		draw_rect(Rect2(inset,get_viewport_rect().size),home_fill)
+		if artwork:
+			if inset.y<0:
+				draw_texture_rect_region(artwork,Rect2(inset.x,inset.y,width,-inset.y),Rect2(0,0,artwork.get_width(),2))
+			draw_texture_rect(artwork,Rect2(inset.x,0,width,scene_height),false)
+		return
 	var texture := artwork
 	var dim := texture.get_size()
 	var h: float = get_parent().size.y
 	if inset.y<0:
 		draw_texture_rect_region(texture,Rect2(inset.x,inset.y,width,-inset.y),Rect2(0,0,dim.x,2))
 		draw_texture_rect_region(texture,Rect2(inset.x,h,width,-inset.y),Rect2(0,dim.y-2,dim.x,2))
-	if page=="home":
-		draw_texture_rect(texture,Rect2(inset.x,0,width,h),false)
-	elif page in ["play","hint","combinations"]:
+	if page in ["play","hint","combinations","notes"]:
 		var top := board_top(h)-17
 		var cut := roundf(dim.y*0.196)
 		draw_texture_rect_region(texture,Rect2(inset.x,0,width,top),Rect2(0,0,dim.x,cut))
@@ -41,7 +54,7 @@ func coast(inset: Vector2,width: float) -> void:
 		draw_texture_rect(texture,Rect2(inset.x,inset.y,width,h-2*inset.y),false)
 		if page in ["pause","learned","reset"]: return
 		draw_rect(Rect2(inset.x,inset.y,width,310-inset.y),Color(c.bg,0.65))
-		draw_style_box(Kit.box(Color(c.card,0.94),38),Rect2(14,91,692,1099))
+		draw_style_box(Kit.box(Color(c.card,0.94),38),Rect2(14,91,692,h-101))
 
 func _draw() -> void:
 	var half := get_viewport_rect().size/2.0

@@ -478,7 +478,7 @@
     "category": "难度挑战",
     "metric": "expert_sizes",
     "target": 4,
-    "description": "四个尺寸各完成10道不同专家题",
+    "description": "困难、专家、大师和传奇各完成10道不同题目",
     "secret": "",
     "rarity": 2,
     "xp": 50
@@ -1083,7 +1083,7 @@
     "category": "隐藏成就",
     "metric": "mental",
     "target": 1,
-    "description": "无笔记无辅助完成6×6专家题",
+    "description": "无笔记无辅助完成7×7专家题",
     "secret": "相信自己的大脑",
     "rarity": 3,
     "xp": 100

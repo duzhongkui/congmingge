@@ -29,6 +29,10 @@ func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 		notes.fill(0)
 		state.merge({"values":initial, "notes":notes, "past":[], "future":[],
 			"time":0.0, "errors":0, "hints":0})
+	# Treat notes in older saves as handwritten.
+	if not state.has("automatic"):
+		state.automatic = state.notes.duplicate()
+		state.automatic.fill(0)
 	selected = max(0,state["values"].find(0))
 
 func peer(i: int, j: int) -> bool:
@@ -73,7 +77,7 @@ func conflicts(mode: int) -> Dictionary:
 	return bad
 
 func snapshot() -> Array:
-	return [state["values"].duplicate(),state.notes.duplicate(),selected]
+	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate()]
 
 func record(before: Array) -> void:
 	if before == snapshot(): return
@@ -90,20 +94,27 @@ func history(undo: bool) -> void:
 	state["values"] = item[0]
 	state.notes = item[1]
 	selected = item[2]
+	if item.size()>3: state.automatic = item[3]
+	else: state.automatic.fill(0)
 
 func enter(d: int, clean: bool) -> void:
 	if fixed(selected): return
 	var before := snapshot()
 	var v: Array = state["values"]
 	if pencil and d:
-		if not v[selected]: state.notes[selected] ^= 1 << d
+		if not v[selected]:
+			state.notes[selected] ^= 1 << d
+			state.automatic[selected] &= ~(1 << d)
 	else:
 		if d and d != v[selected] and d != answer[selected]: state.errors += 1
 		v[selected] = d
 		state.notes[selected] = 0
+		state.automatic[selected] = 0
 		if clean and d:
 			for j in n*n:
-				if peer(selected,j): state.notes[j] &= ~(1 << d)
+				if peer(selected,j):
+					state.notes[j] &= ~(1 << d)
+					state.automatic[j] &= ~(1 << d)
 	record(before)
 
 # Enumerate legal assignments in one cage, respecting all placed row/column digits.
@@ -140,7 +151,18 @@ func candidates() -> Array:
 
 func auto_notes() -> void:
 	var before := snapshot()
-	state.notes = candidates()
+	var masks := candidates()
+	for i in n*n:
+		var manual: int = state.notes[i] & ~state.automatic[i]
+		state.automatic[i] = masks[i] & ~manual
+		state.notes[i] = manual | masks[i]
+	record(before)
+
+func clear_notes(all_notes: bool) -> void:
+	var before := snapshot()
+	for i in n*n:
+		state.notes[i] = 0 if all_notes else state.notes[i] & ~state.automatic[i]
+		state.automatic[i] = 0
 	record(before)
 
 func explain() -> Array:

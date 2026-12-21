@@ -50,9 +50,11 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 	if migrate:
 		data.growth = {"xp":0,"stats":{},"earned":{},"stars":{},"attempted":{},"solo_sets":{},
 			"active":{},"gold_days":{},"months":{},"chain":[],"serial":0,"paid":{},
-			"name":"聪明格玩家","title":"","pins":[],"theme":0,"avatar":0,"frame":0,"font":0,
+			"title":"","pins":[],"theme":0,"font":0,
 			"effects":true,"last":"","seconds":0.0,"history":[],"tasks":[],"bonus":false,"repeat":0}
 	p = data.growth
+	p.merge({"calendar_awards":{}})
+	p.erase("layout")
 	update_level()
 	if migrate:
 		for id in data.wins:
@@ -64,6 +66,17 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 			data.games[id].legacy = true
 		for day in data.days: count_month(day)
 		p.stats.daily = data.days.size()
+	if not p.has("fixed_levels"):
+		# Recount progress only. Already earned medals, experience and wins stay intact.
+		for diff in 7: p.stats["diff"+str(diff)] = 0
+		p.stats.expert_sizes = 0
+		p.stats.expert_perfect = 0
+		for id in p.stars:
+			count_difficulty(int(id[0]),true,p.stars[id]==3)
+		p.fixed_levels = true
+	# Reconstruct dated awards for saves from before the calendar collection.
+	for month in p.months:
+		if p.months[month] == month_size(month): unlock_calendar(month,false)
 	if not p.has("techniques_v1"):
 		for id in p.solo_sets: award_techniques(id)
 		for id in p.stars:
@@ -75,7 +88,25 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 func count_month(date: String) -> void:
 	var month := date.left(7)
 	p.months[month] = p.months.get(month,0)+1
-	if p.months[month] == month_size(month): add("cups")
+	if p.months[month] == month_size(month):
+		add("cups")
+		unlock_calendar(month,not today.is_empty())
+
+func full_months(year: String) -> int:
+	var total := 0
+	for i in range(1,13):
+		var month := year+"-%02d" % i
+		if p.calendar_awards.has(month): total += 1
+	return total
+
+func unlock_calendar(month: String, notify: bool) -> void:
+	if not p.calendar_awards.has(month):
+		p.calendar_awards[month] = true
+		if notify: notices.append(month+" · "+L.t("月度全勤"))
+	var year := month.left(4)
+	if full_months(year)==12 and not p.calendar_awards.has(year):
+		p.calendar_awards[year] = true
+		if notify: notices.append(year+" · "+L.t("年度大师"))
 
 func update_level() -> void:
 	level = 1
@@ -178,20 +209,21 @@ func begin(id: String, state: Dictionary, resets:=0) -> void:
 func assist(state: Dictionary, reason: String) -> void:
 	if reason not in state.aids: state.aids.append(reason)
 
+func count_difficulty(n: int, first: bool, perfect: bool) -> void:
+	if first:
+		var metric := "diff"+str(n-3)
+		add(metric)
+		if n>=6 and p.stats[metric]==10: add("expert_sizes")
+	if perfect and n==7: add("expert_perfect")
+
 func mark(id: String, stars: int, solo: bool) -> void:
 	var n := int(id[0])
-	var diff: int = slots[id][0]
 	var old: int = p.stars.get(id,0)
 	if not old:
 		add("unique")
 		add("size"+str(n))
-		add("diff"+str(diff))
-		if diff == 4:
-			add("expert"+str(n))
-			if p.stats["expert"+str(n)] == 10: add("expert_sizes")
-	if stars == 3 and old < 3:
-		add("perfect")
-		if diff == 4: add("expert_perfect")
+	count_difficulty(n,old==0,stars==3 and old<3)
+	if stars == 3 and old < 3: add("perfect")
 	if solo: award_techniques(id)
 	if solo and not p.solo_sets.has(id):
 		p.solo_sets[id] = true
@@ -206,7 +238,7 @@ func settle(key: String, s: Dictionary, date: String) -> Dictionary:
 	var previous: int = p.xp
 	var id := base(key)
 	var n := int(id[0])
-	var diff: int = slots[id][0]
+	var diff := n-3
 	var daily := key.count("/") == 2
 	var day := key.split("/")[2] if daily else ""
 	var fresh: bool = not p.stars.has(id)
@@ -228,14 +260,14 @@ func settle(key: String, s: Dictionary, date: String) -> Dictionary:
 		p.chain.append(id)
 		high("chain",p.chain.size())
 	else: p.chain.clear()
-	if solo and not s.pencil_used and n == 6 and diff == 4: high("mental")
+	if solo and not s.pencil_used and n == 7: high("mental")
 	if solo and s.first and fresh:
 		for a in catalog:
 			if a.metric.begins_with("speed"+str(n)+"x") and s.time <= int(a.metric.split("x")[1]):
 				high(a.metric)
 	high("retry",s.resets)
 	high("errors",s.errors)
-	var xp := roundi([5,10,20,30][n-3]*[1.0,1.2,1.5,2.0,2.5][diff]*(1.0+0.2*(stars-1)+0.5*int(first_daily)))
+	var xp := roundi([5,12,30,60,90,120,150][diff]*(1.0+0.2*(stars-1)+0.5*int(first_daily)))
 	if not fresh and not first_daily:
 		xp = 0 if rollback else mini(50-p.repeat,roundi(xp*0.1))
 		p.repeat += xp

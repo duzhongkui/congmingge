@@ -38,7 +38,7 @@ func _init() -> void:
 			m.state["values"] = m.answer.duplicate()
 			assert(m.conflicts(1).is_empty())
 			count += 1
-	assert(count == 5000)
+	assert(count == 5300)
 	print("PASS ",count)
 	quit()
 
