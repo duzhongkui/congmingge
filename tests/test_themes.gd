@@ -22,7 +22,7 @@ func run() -> void:
 	for idx in [1,2,0]:
 		trial.filter_by(idx)
 		var sc = ui.panel.find_children("*","ScrollContainer",false,false)[0]
-		assert(sc.get_child(0).get_child_count()==[13,5,8][idx])
+		assert(sc.get_child(0).get_child_count()==[7,3,4][idx])
 	for k in Kit.IDS:
 		trial.try_skin(k)
 		assert(ui.page=="peek" and ui.colors.id==k)
@@ -67,19 +67,17 @@ func run() -> void:
 		assert(light.id==night.id and night.night and night.dark)
 		assert(night.note.get_luminance()>night.card.get_luminance())
 		assert(night.ink.get_luminance()>night.note.get_luminance())
-	trial.try_skin("night")
+	trial.try_skin("orbit")
 	trial.apply_preview()
-	assert(ui.page=="home" and ui.skins.current()=="night")
+	assert(ui.page=="home" and ui.skins.current()=="orbit")
 	ui.play()
-	assert(ui.board.skin.id=="night")
+	assert(ui.board.skin.id=="orbit")
 	ui.pause_game()
-	for n in Kit.OLD.size():
-		g.p.erase("skin")
-		g.p.erase("owned")
-		g.p.theme=n
-		g.data.dark=false
+	for legacy in Kit.RETIRED:
+		g.p.skin = legacy
+		g.p.owned = {legacy:true}
 		var old = Kit.new(g)
-		assert(old.current()==Kit.OLD[n] and old.owned.has(old.current()))
+		assert(old.current()=="cafe" and not old.owned.has(legacy))
 	for k in Kit.IDS:
 		if not Kit.META[k][4]: continue
 		g.p.skin="sky"
@@ -104,7 +102,7 @@ func run() -> void:
 	g.p.system_theme=true
 	var migrated := Kit.new(g)
 	assert(migrated.current()=="cafe" and g.data.appearance==2)
-	for k in ["gold","chalk","paper","wood"]: assert(migrated.owned.has(k))
+	for k in ["gold","chalk","paper","wood"]: assert(not migrated.owned.has(k))
 	g.level=100
 	migrated.unlock()
 	assert(migrated.owned.size()==Kit.IDS.size())

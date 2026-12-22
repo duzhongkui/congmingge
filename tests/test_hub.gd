@@ -167,7 +167,8 @@ func calendar() -> void:
 	var old: Dictionary = hub.p.calendar_awards.duplicate()
 	for i in 12: ui.growth.unlock_calendar("%s-%02d" % [year,i+1],false)
 	assert(hub.p.calendar_awards.has(year))
-	for skin in ["orbit","cafe","handheld","sky","paper"]:
+	for skin in ui.Kit.IDS:
+		ui.skins.owned[skin] = true
 		ui.skins.apply(skin)
 		hub.backgrounds(ui.home,int(year))
 		await process_frame

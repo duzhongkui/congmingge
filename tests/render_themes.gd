@@ -28,7 +28,7 @@ func render() -> void:
 		ui.gallery.try_skin(k)
 		await snap("try-home-"+k)
 		ui.gallery.play_preview()
-		if k=="sky":
+		if k=="south":
 			ui.gallery.enter(3)
 			await snap("conflict")
 			ui.gallery.undo()

@@ -212,6 +212,8 @@ func toggle(key: String) -> void:
 
 func switch_skin() -> void:
 	var ids: Array = h.Kit.HOMES.keys()
-	h.skins.apply(ids[(ids.find(h.skins.id)+1)%ids.size()])
+	var next: String = ids[(ids.find(h.skins.id)+1)%ids.size()]
+	h.skins.owned[next] = true
+	h.skins.apply(next)
 	h.persist()
 	h.play()

@@ -7,15 +7,23 @@ const CAT = preload("res://themes/art/reader.svg")
 const ASTRO = preload("res://themes/art/stargazer.webp")
 const SPARKLE = preload("res://themes/icons/star.svg")
 
+var landscape: Texture2D
+var mascot: Texture2D
 var palette: Dictionary
 var result: Dictionary
 var time := 3.0
+var comet := false
+var finale := false
+var coronation := false
 var more := false
 var special := false
 var boost := 1.0
 
 func _init(skin: Dictionary, earned: Dictionary) -> void:
 	palette = skin
+	if skin.id in Kit.JOURNEYS:
+		landscape = load("res://themes/art/"+Kit.BANNERS[skin.id]+".webp")
+		mascot = load("res://themes/art/journeys/"+skin.id+".svg")
 	result = earned
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(720,510)
@@ -79,7 +87,7 @@ func hero(center: Vector2,land: float) -> void:
 				draw_arc(Vector2.ZERO,39,0,TAU,64,Color("cb5124"),4,true)
 				draw_texture_rect(PAW,Rect2(-25,-25,50,50),false,Color("d35325"))
 				draw_set_transform(Vector2.ZERO)
-		"orbit","galaxy":
+		"orbit":
 			var path := PackedVector2Array()
 			for i in 81:
 				var a := TAU*i/80
@@ -101,18 +109,27 @@ func hero(center: Vector2,land: float) -> void:
 			for j in 10:
 				var x := (190+15*(j%3))*(1 if j%2 else -1)
 				draw_rect(Rect2(at+Vector2(x,72-15*j),Vector2.ONE*10),fg)
-		"sky":
-			for j in 3:
-				var pt := center+Vector2(175-j*43-70*land,64-j*47)
-				draw_texture_rect(preload("res://themes/art/bird.svg"),Rect2(pt,Vector2(68,44)),false)
-			var path := PackedVector2Array()
-			for i in range(44): path.append(center+Vector2(-255+i*5.0,27+sin(i*0.085)*54))
-			draw_polyline(path,Color(fg,0.54),4,true)
-			draw_set_transform(at,-0.34)
-			draw_colored_polygon([Vector2(-113,-75),Vector2(133,-6),Vector2(-24,2)],Color("5ac5ef"))
-			draw_colored_polygon([Vector2(-24,2),Vector2(-86,92),Vector2(133,-6)],Color("1778ca"))
-			draw_colored_polygon([Vector2(-24,2),Vector2(-28,54),Vector2(133,-6)],Color("084c99"))
-			draw_set_transform(Vector2.ZERO)
+		"south","north","abyss","arcana":
+			var kind: String = palette.id
+			draw_texture_rect_region(landscape,Rect2(69,at.y-71,582,144),Rect2(0,201,1080,267),Color(1,1,1,0.82))
+			if kind=="arcana":
+				for i in 2: draw_arc(at,98+i*9,time,time+TAU,64,Color("ffdb70"),3,true)
+			if kind=="north":
+				at.x += (1-land)*241
+				for i in 8:
+					var drop := Vector2(-96-11*i,74-40*sin(time+i))
+					draw_circle(at+drop,4,Color("fffeda"))
+			if kind=="abyss":
+				for i in 14:
+					var bubble := at+Vector2(165*sin(i*3.7),79-fposmod(31*i+time*49,158))
+					draw_circle(bubble,4+i%6,Color("dafdff"),false,2,true)
+			draw_texture_rect(mascot,Rect2(at-Vector2(127,102),Vector2(254,204)),false)
+			if kind=="south" and time>1.32:
+				var zoom := 1.0+0.4*(1.0-smoothstep(1.32,1.57,time))
+				draw_set_transform(center+Vector2(169,42),-0.14,Vector2.ONE*zoom)
+				box(Rect2(-43,-25,86,50),Color("b93326"),7)
+				draw_string(get_theme_default_font(),Vector2(-41,11),L.say("通关","WIN"),1,82,30,Color.WHITE)
+				draw_set_transform(Vector2.ZERO)
 		_:
 			draw_texture_rect(preload("res://themes/icons/trophy.svg"),Rect2(at-Vector2.ONE*99,Vector2.ONE*198),false,fg)
 			for side in [-1,1]:
@@ -138,10 +155,41 @@ func burst(center: Vector2) -> void:
 			draw_texture_rect(PAW if palette.id=="cafe" and i%3==0 else SPARKLE,Rect2(-12,-12,24,24),false,tint)
 	draw_set_transform(Vector2.ZERO)
 
+func flourish(center: Vector2) -> void:
+	if finale:
+		for side in [-1,1]:
+			for i in 9:
+				var a: float = side*(0.55+i*0.255)
+				var pt := center+Vector2(sin(a)*292,-cos(a)*102)
+				var f := smoothstep(0.93+i*0.064,1.28+i*0.064,time)
+				draw_set_transform(pt,side*0.2+0.45*sin(time*4-i),Vector2.ONE*maxf(0.001,f))
+				box(Rect2(-9,-9,18,18),Color("ffd05e"),4)
+				box(Rect2(-6,-6,12,12),Color("cf7146"),3)
+		draw_set_transform(Vector2.ZERO)
+	if coronation:
+		var f := smoothstep(1.51,1.89,time)
+		var pt := center+Vector2(206,-64-53*(1-f))
+		var size := 80*(f+sin(f*PI)*0.37)
+		draw_circle(pt,0.62*size,Color("593562"))
+		draw_circle(pt,0.62*size,Color("ffd278"),false,4,true)
+		draw_texture_rect(preload("res://themes/insignia/crown.svg"),Rect2(pt-Vector2.ONE*size/2,Vector2.ONE*size),false,Color("ffda68"))
+	if comet:
+		for j in 3:
+			var f := clampf((time-0.94-j*0.26)/0.49,0,1)
+			if f<=0 or f>=1 or not [true,result.clean,result.independent][j]: continue
+			var a := Vector2(638,143+j*32)
+			var b := Vector2(192+j*168,411)
+			for i in 14:
+				var t := maxf(0,f-0.016*i)
+				var pt := a.lerp(b,t)-Vector2.DOWN*64*sin(t*PI)
+				draw_circle(pt,(15-i)*0.62,Color("ffb733",1-i/14.0))
+				if i==0: draw_texture_rect(SPARKLE,Rect2(pt-Vector2.ONE*19,Vector2.ONE*38),false,Color("fff0c1"))
+
 func _draw() -> void:
 	var center := Vector2(360,239)
 	if not result.has("month"): hero(center,smoothstep(0.76,1.26,time))
 	burst(center)
+	flourish(center)
 	var flags := [true,result.clean,result.independent]
 	for i in 3:
 		var start := 1.30+0.26*i

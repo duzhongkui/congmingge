@@ -20,8 +20,18 @@ func _init() -> void:
 	slots = order.layouts
 	g = Growth.new(data,slots,order.practice,day)
 	var p: Dictionary = g.p
+	var designs := {}
+	var seal = preload("res://progression/calendar_badge.gd")
+	for year in range(1970,10000):
+		var design: Array = seal.design(year)
+		assert(not designs.has(design) and design==seal.design(year))
+		designs[design] = true
+	var marks := {}
+	for a in g.catalog:
+		assert(not marks.has(a.symbol) and (a.symbol in ["mountains","jewel"] or ResourceLoader.exists("res://themes/insignia/"+a.symbol+".svg")))
+		marks[a.symbol] = true
 	assert(p.stars["3-0/0"]==1 and not p.stats.has("perfect"))
-	assert(g.catalog.size()==94 and g.archived.size()==6 and g.by_id.size()==100)
+	assert(g.catalog.size()==96 and g.archived.size()==6 and g.by_id.size()==102)
 	p.tasks[1].merge({"kind":"level","arg":0,"desc":"完成入门题","count":1},true)
 	p.tasks[2].merge({"kind":"grid","arg":3,"desc":"完成 3×3 题目"},true)
 	var xp: int = p.xp
@@ -46,6 +56,7 @@ func _init() -> void:
 		for task in p.tasks:
 			if i==0 and task.count==task.goal: continue
 			assert(not (task.kind=="level" and task.arg==0 or task.kind=="grid" and task.arg==3))
+	assert(p.editions["2026-02"]=="2026-02-28")
 	assert(p.stats.cups==1 and p.stats.streak==28 and p.stats.daily_chain==28)
 	day = "2026-03-03"
 	assert(play("4-0/0/2026-02-01",1,true).play_xp==1)
@@ -69,9 +80,15 @@ func _init() -> void:
 		play("6-4/%d/" % (i%300)+day)
 	for id in slots:
 		if id[0]!="3": play(id)
+	for skin in ["south","north"]:
+		p.skin = skin
+		for i in [0,0,1,2]:
+			play("4-0/"+str(i))
+			assert(p.journeys[skin].size()==i+1)
+			assert(p.earned.has("horizons_3")==(skin=="north" and i==2))
 	for a in g.catalog:
 		if not p.earned.has(a.id): print("MISSING ",a.id)
-	assert(p.earned.size()==94)
+	assert(p.earned.size()==96)
 	assert(not p.stats.has("stars") and g.level==100 and g.title()=="聪明格之王")
 	assert(g.p.history.size()==50)
 	var snapshot: Dictionary = data.duplicate(true)
@@ -79,7 +96,7 @@ func _init() -> void:
 	snapshot.growth.title = "size3_1"
 	snapshot.growth.erase("journal_v1")
 	var restored = Growth.new(snapshot,slots,order.practice,day)
-	assert(restored.active_earned()==94 and restored.title()=="3阶启程")
+	assert(restored.active_earned()==96 and restored.title()=="3阶启程")
 	assert(restored.p.xp==p.xp and restored.p.months==p.months)
-	print("PASS 100 achievements, XP, calendar, migration, replay")
+	print("PASS 100 achievements + 2 special medals, XP, calendar, migration, replay")
 	quit()

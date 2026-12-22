@@ -317,9 +317,13 @@ func collection(month: String, back: Callable) -> void:
 	var count: int = p.months.get(month,0)
 	var index := int(month.right(2))
 	var year := int(month.left(4))
-	h.hub.month_art(month,34,105,652,clampi(h.panel_height()/4,249,364))
-	var y := 124+clampi(h.panel_height()/4,249,364)
-	h.label("%s  ·  %d / %d" % [month,count,total],y,67,31)
+	var height := clampi(h.panel_height()/4,249,364)
+	h.hub.month_art(month,34,105,652,height).backdrop = true
+	h.hub.seal(year,index,246,105+(height-228)/2,228)
+	var y := 117+height
+	var info := "%s  ·  %d / %d" % [month,count,total]
+	if p.editions.has(month): info += L.say("    获得于  ","    Earned  ")+p.editions[month]
+	h.label(info,y,67,27)
 	y += 81
 	for i in 4:
 		var target: int = [7,14,21,total][i]

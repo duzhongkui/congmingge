@@ -15,6 +15,12 @@ const ORBIT := [
 	["暗影星系","Eclipse"],["黄金星带","Gold belt"],["星海圣诞","Starry gifts"],
 	["十二星冠","Stellar crown"]
 ]
+const JOURNEYS := {
+	"south":["寒梅 迎灯 杨柳 花桥 新茶 荷风 听雨 采莲 桂影 秋渡 银杏 初雪 四时画卷","Plum/Lanterns/Willows/Blossom bridge/Tea/Lotus/Rain/Lake song/Laurel/Autumn ferry/Ginkgo/Snow/Four seasons"],
+	"north":["踏雪 冰湖 石阵 山杏 新牧 湖畔 长风 归雁 秋岩 白桦 晚牧 冬原 四季长歌","Hoofprints/Ice lake/Granite/Apricot/Pasture/Lakeside/Wind/Geese/Stone forest/Birches/Dusk/Snowfield/Prairie cycle"],
+	"abyss":["冰海 蓝鲸 珊瑚 蓝洞 海萤 水母 浅滩 碧波 银鳞 鲸落 深蓝 眠海 海之心","Ice sea/Whale/Coral/Grotto/Lights/Jellies/Shoal/Reef/Silver/Whalefall/Blue/Slumber/Ocean heart"],
+	"arcana":["月石 魔药 古书 星窗 烛火 星盘 流光 秘卷 满月 坩埚 晶球 冬夜 星之书","Moonstone/Potions/Tomes/Window/Candle/Astrolabe/Gleam/Secrets/Full moon/Cauldron/Crystal/Winter/Star book"]
+}
 var edition: String
 var style: String
 var full: bool
@@ -26,10 +32,13 @@ var clock := 0.0
 var elapsed := 0.0
 var speed := 0.0
 var variant: int
+var vintage: float
 var backdrop := false
 var feather := false
 
 static func title(month: String, skin: String="") -> String:
+	if JOURNEYS.has(skin):
+		return JOURNEYS[skin][int(L.english)].get_slice("/" if L.english else " ",12 if month.length()==4 else int(month.right(2))-1)
 	var names := ORBIT if skin=="orbit" else LAND
 	return names[12 if month.length()==4 else int(month.right(2))-1][int(L.english)]
 
@@ -40,8 +49,11 @@ func _init(month: String, skin: String, total: int, complete: bool, dark: bool, 
 	night = dark
 	index = 13 if month.length()==4 else int(month.right(2))
 	variant = posmod(int(month.left(4))-2026,6)
+	vintage = fposmod((int(month.left(4))-2026)*0.618034,1.0)
 	var group := "lcd" if skin=="handheld" else ("orbit" if skin=="orbit" else "land")
-	art = load("res://themes/art/seasons/%s%02d.webp" % [group,index])
+	if JOURNEYS.has(style):
+		art = load("res://themes/art/journeys/%s%d.webp" % [style,index])
+	else: art = load("res://themes/art/seasons/%s%02d.webp" % [group,index])
 	if group=="lcd": texture_filter = TEXTURE_FILTER_NEAREST
 	var target := 12 if index==13 else preload("res://progression/growth.gd").month_size(month)
 	light = 1.0 if full else 0.48+0.45*clampf(float(total)/target,0.0,1.0)
@@ -63,6 +75,9 @@ func _draw() -> void:
 	var visible := minf(dims.y,dims.x*size.y/size.x)
 	var src := Rect2(0,(dims.y-visible)*0.5,dims.x,visible)
 	var tint: Color = [Color.WHITE,Color("ffdeb9"),Color("bbeaff")][variant/2]
+	if index==13:
+		var hue := Color.from_hsv(vintage,0.20,1.0)
+		tint = tint.lerp(hue,0.55)
 	if night and style not in ["orbit","handheld"]: tint *= Color("c3c8e0")
 	if variant%2: draw_set_transform(Vector2(size.x,0),0,Vector2(-1,1))
 	if feather:
@@ -88,7 +103,7 @@ func _draw() -> void:
 
 func particles() -> void:
 	var space := style=="orbit"
-	var t := clock+float(variant)*7.4
+	var t := clock+float(variant)*7.4+vintage*21.2
 	var unit := size.x/720.0
 	var gold := Color("fff0a6")
 	for i in 29:

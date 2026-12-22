@@ -6,10 +6,9 @@ const RoundModel = preload("res://round.gd")
 const Board = preload("res://board.gd")
 const LEVELS := ["入门","简单","普通","困难","专家","大师","传奇"]
 const SkyHome = preload("res://themes/sky_home.gd")
-const HOME_COUNT := 8
+const HOME_COUNT := 7
 var home_board := Rect2()
 var orbit_preview := false
-var coast_trial := 0
 var preview_history := {}
 var sky_font := FontVariation.new()
 const CHECKS := ["即时纠错","规则冲突","仅通关检查"]
@@ -136,9 +135,7 @@ func reload_profile(profile: Dictionary) -> void:
 		data.erase("debug_frame")
 		data.erase("debug_classic")
 	L.english = data.lang=="en"
-	if not data.has("home_layout") and not data.intro and not data.has("growth"): data.home_layout = 6
 	restore_selection()
-	if data.home_layout<5: data.coast_layout = data.home_layout
 	model = null
 	key = ""
 	proof = []
@@ -202,7 +199,7 @@ func set_audio() -> void:
 func skin_tone(k: String, kind: int) -> AudioStreamWAV:
 	var root: float = Kit.META[k][7]
 	var notes := [root,root*1.25,root*1.5,root*2.0]
-	if k in ["forest","ink","night"]: notes = [root,root*1.5,root*2,root*2.25]
+	if k in ["north","south","arcana"]: notes = [root,root*1.5,root*2,root*2.25]
 	return tone([[root],[root*1.5],notes][kind],[0.10,0.074,0.145][kind],k)
 
 func tone(frequencies: Array, seconds: float, k: String, chord:=false) -> AudioStreamWAV:
@@ -221,10 +218,8 @@ func tone(frequencies: Array, seconds: float, k: String, chord:=false) -> AudioS
 			if k=="cafe": wave = (sin(phase)+0.18*sin(phase*3.01))*exp(-3.2*j/count)
 			if k=="handheld": wave = signf(sin(phase))*0.52
 			if k=="orbit": wave = sin(phase)*0.78+sin(phase*2.006)*0.32
-			if k in ["chalk","paper"]:
-				wave = wave*0.38+sin(phase*7+sin(j*j*0.51)*5)*0.18
-			elif k in ["wood","ink","forest"]: wave = (wave+sin(phase*2.7)*0.4)*exp(-4.0*j/count)
-			elif k in ["galaxy","gold","night"]: wave += 0.27*sin(phase*3.01)
+			if k in ["north","south"]: wave = (wave+sin(phase*2.7)*0.4)*exp(-4.0*j/count)
+			elif k in ["abyss","arcana"]: wave += 0.27*sin(phase*3.01)
 			if chord: wave = (wave+sin(phase*1.25)+sin(phase*1.5)+0.5*sin(phase*2))*0.46
 			samples.encode_s16((i*count+j)*2,int(wave*volume*8500))
 	wav.data = samples
@@ -250,7 +245,7 @@ func persist() -> void:
 		push_error("存档写入失败，保留原进度")
 
 func is_story() -> bool:
-	return colors.id=="sky" or colors.id in Kit.HOMES
+	return colors.id in Kit.HOMES
 
 func screen(name_: String, sample_id: String="") -> void:
 	if sample_id.is_empty():
@@ -515,9 +510,8 @@ func home(sample_id: String="") -> void:
 
 func switch_layout() -> void:
 	if page!="home" or not is_story(): return
-	var target: int = (data.home_layout+1)%HOME_COUNT
-	if target<5: data.coast_layout = target
-	skins.apply(Kit.HOMES.find_key(target) if target>=5 else "sky")
+	for step in range(1,HOME_COUNT+1):
+		if skins.apply(Kit.IDS[(data.home_layout+step)%HOME_COUNT]): break
 	orbit_preview = false
 	persist()
 	landing("",preview_key,true)
@@ -581,8 +575,7 @@ func landing(sample_id: String="",id: String="",animate:=false) -> void:
 		return_game = "" if resume else saved_for(int(id[0]))
 	var sample = preview_model(id)
 	var view := SkyHome.new(self)
-	if is_story(): view.draw_home(sample,id,resume,animate)
-	else: view.draw_classic(sample,id,resume,animate)
+	view.draw_home(sample,id,resume,animate)
 	if trial: gallery.home_controls()
 	else: announce()
 
@@ -756,7 +749,8 @@ func start(id: String, resets:=0) -> void:
 			transition.tween_property(item,"modulate:a",opacity,0.16).set_delay(0.10)
 
 func mascot(x: int,y: int,w: int,ht: int) -> void:
-	var file: String = {"cafe":"reader.svg","orbit":"stargazer.webp","handheld":"pocket.svg","sky":"bird.svg"}.get(colors.id,"")
+	var file: String = {"cafe":"reader.svg","orbit":"stargazer.webp","handheld":"pocket.svg"}.get(colors.id,"")
+	if colors.id in Kit.JOURNEYS: file = "journeys/"+colors.id+".svg"
 	if file:
 		var art := picture("art/"+file,x,y,w,ht)
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -895,7 +889,7 @@ func game_header(where: String) -> int:
 		target_label.add_theme_font_override("font",font_bold)
 		target_label.add_theme_color_override("font_color",colors.key)
 	elif not plain and where!="hint":
-		if colors.id=="sky": picture("art/bird.svg",360-23*u,top-16-37*u,46*u,38*u)
+		if colors.id in Kit.JOURNEYS: mascot(494,top-65,92,60)
 		if colors.id=="cafe": mascot(474,top-64,119,55)
 		if colors.id=="orbit": mascot(517,top-72,67,67)
 	sheet(24,top-12,672,672,18,0 if plain else 9,Kit.board_colors(colors).card).name = "BoardMat"
@@ -911,6 +905,8 @@ func game_header(where: String) -> int:
 	board.prefs = data
 	board.region_visible = where=="combinations"
 	board.typeface = growth.p.font
+	board.trail = growth.enabled(25) and growth.p.effects and data.effects_strength>0
+	board.glow = growth.enabled(40) and growth.p.effects and data.effects_strength>0
 	board.position = Vector2(36,top)
 	board.size = Vector2.ONE*648
 	panel.add_child(board)
@@ -1461,7 +1457,7 @@ func win() -> void:
 	skins.unlock()
 	last_result.unlocked = skins.owned.keys().filter(func(k): return not k in owned)
 	for k in model.state.get("themes_in_play",[]):
-		if not k in last_result.unlocked: last_result.unlocked.append(k)
+		if k in Kit.IDS and not k in last_result.unlocked: last_result.unlocked.append(k)
 	last_result.award_count = growth.notices.size()
 	reward_text = L.t("奖励明细\n")+"\n".join(growth.notices) if growth.notices else L.t("已记录本局成绩")
 	growth.notices.clear()

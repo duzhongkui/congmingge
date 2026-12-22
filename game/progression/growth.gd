@@ -8,7 +8,10 @@ const STEPS := [1,6,11,21,31,41,51,61,71,81,91,100]
 const BASE_XP := [5,12,30,60,90,120,150]
 const FONTS := [1,3,8,5]
 const EXTRAS := {3:["加粗数字","Bold digits"],5:["清圆数字","Rounded digits"],8:["等宽数字","Monospaced digits"],
-	15:["庆典彩纸","Confetti"],50:["金桂头像框","Laurel frame"],100:["聪明格之王","Grid Champion"]}
+	15:["庆典礼花","Confetti"],25:["落笔星芒","Star trails"],40:["选格微光","Cell glow"],
+	50:["黄金展示座","Golden stand"],60:["胜利和弦","Victory chime"],70:["流星点亮","Shooting stars"],
+	80:["传奇庆典","Legend finale"],90:["流光称号","Shimmering title"],100:["聪明格之王","Grid Champion"]}
+const SWITCHES := {15:"confetti",25:"trail",40:"glow",50:"frame",60:"chime",70:"comet",80:"finale",90:"shimmer",100:"coronation"}
 const TASK_NAMES := {"win":"完成游戏","clean":"零错误通关","solo":"无辅助通关","perfect":"三星通关","daily":"完成今日挑战","practice":"完成推理精选","grid":"完成指定棋盘","level":"完成指定难度"}
 var catalog: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/achievements.json"))
 var by_id := {}
@@ -73,6 +76,9 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 	p.merge({"unread":{},"calendar_awards":{},"day_stars":{},"first_sizes":{},"independent_size":0,
 		"first_independent":{},"regular_stars":{},"weeks":{},"frame":true,"confetti":true})
 	data.merge({"favorites":{},"wallpaper":""})
+	p.merge({"editions":{},"journeys":{"south":{},"north":{}}})
+	for key in SWITCHES.values():
+		if not p.has(key): p[key] = true
 	p.erase("layout")
 	update_level()
 	if migrate:
@@ -157,10 +163,12 @@ func full_months(year: String) -> int:
 func unlock_calendar(month: String, notify: bool) -> void:
 	if not p.calendar_awards.has(month):
 		p.calendar_awards[month] = true
+		if notify and today: p.editions[month] = today
 		if notify: notices.append(month+" · "+L.t("月度全勤"))
 	var year := month.left(4)
 	if full_months(year)==12 and not p.calendar_awards.has(year):
 		p.calendar_awards[year] = true
+		if notify and today: p.editions[year] = today
 		if notify: notices.append(year+" · "+L.t("年度大师"))
 
 func update_level() -> void:
@@ -169,6 +177,18 @@ func update_level() -> void:
 	while level < 100 and progress >= 50+level*20:
 		progress -= 50+level*20
 		level += 1
+
+func enabled(lv: int) -> bool:
+	if level<lv: return false
+	if lv in FONTS: return FONTS[p.font]==lv
+	return SWITCHES.has(lv) and p[SWITCHES[lv]]
+
+func set_reward(lv: int,on: bool) -> bool:
+	if level<lv: return false
+	if lv in FONTS: p.font = FONTS.find(lv) if on else 0
+	elif SWITCHES.has(lv): p[SWITCHES[lv]] = on
+	else: return false
+	return true
 
 func title() -> String:
 	if p.earned.has(p.title): return L.t(by_id[p.title].name)
@@ -202,12 +222,14 @@ func evaluate() -> void:
 	var before := level
 	for a in catalog:
 		if p.earned.has(a.id): continue
-		if a.metric == "badges": p.stats.badges = active_earned()
+		if a.metric=="badges":
+			p.stats.badges = active_earned()-int(p.earned.has("summit_100"))-int(p.earned.has("horizons_3"))
+		if a.metric=="summit": high("summit",100 if p.xp>=required_xp(100) else level)
 		if p.stats.get(a.metric,0) < a.target: continue
 		p.earned[a.id] = today
 		p.unread[a.id] = true
 		p.xp += int(a.xp)
-		notices.append(L.t(a.name)+" +"+str(int(a.xp)))
+		notices.append(L.t(a.name)+(" +"+str(int(a.xp)) if a.xp else ""))
 		if p.pins.size() < 3: p.pins.append(a.id)
 	update_level()
 	if level > before:
@@ -343,6 +365,10 @@ func settle(key: String, s: Dictionary, date: String) -> Dictionary:
 	if first_size: p.first_sizes[id[0]] = today
 	if not daily: p.regular_stars[id] = maxi(p.regular_stars.get(id,0),stars)
 	high("lesson")
+	var skin: String = p.get("skin","")
+	if skin in ["south","north"] and p.journeys[skin].size()<3:
+		p.journeys[skin][id] = true
+		high("horizons",mini(p.journeys.south.size(),p.journeys.north.size()))
 	var best: float = data.wins.get(key,INF)
 	data.completed += 1
 	data.games.erase(key)

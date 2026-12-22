@@ -17,9 +17,10 @@ func render() -> void:
 	ui.data.music = false
 	ui.data.intro = true
 	root.add_child(ui)
+	for key in ui.Kit.IDS: ui.skins.owned[key] = true
 	for i in ui.HOME_COUNT:
 		await snap("sky-"+str(ui.data.home_layout+1))
-		if ui.data.home_layout==5:
+		if ui.skins.id=="orbit":
 			ui.flip_orbit()
 			await snap("orbit-board")
 		ui.switch_layout()

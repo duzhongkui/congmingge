@@ -9,7 +9,6 @@ var mode := 1
 var skin: Dictionary
 var mini := false
 var preview_mode := false
-var paper: Texture2D
 var typeface := 0
 var number_font: Font
 var note_font: Font = preload("res://themes/fonts/outfit.ttf")
@@ -35,24 +34,21 @@ func animate_notes(previous: Dictionary,moving: bool) -> void:
 var wave := -1.0
 var waves_from := -1
 var landing := 0.0
+var trail := false
+var glow := false
 var flash := 0.0
 var lit := []
 var animation: Tween
 
 func _ready() -> void:
 	number_font = get_theme_default_font()
-	if skin.id in ["paper","ink","chalk","wood"] and not mini:
-		paper = load("res://themes/art/"+skin.id+"_grain.webp")
-	if not typeface and skin.id in ["paper","chalk"]: number_font = load("res://themes/fonts/kalam.ttf")
-	if typeface:
+	if typeface==1:
 		var variant := FontVariation.new()
-		var system := SystemFont.new()
-		system.font_names = PackedStringArray(["monospace","Consolas","Roboto Mono"])
-		if typeface==3:
-			system.font_names = PackedStringArray(["Arial Rounded MT Bold","sans-serif-rounded","Trebuchet MS","Arial"])
-		variant.base_font = number_font if typeface==1 else system
-		variant.variation_embolden = 0.8 if typeface==1 else 0.0
+		variant.base_font = number_font
+		variant.variation_embolden = 0.8
 		number_font = variant
+	elif typeface==2: number_font = preload("res://themes/fonts/spacemono.ttf")
+	elif typeface==3: number_font = preload("res://themes/fonts/fredoka.ttf")
 
 func pulse(i: int,whole:=false) -> void:
 	var cage: Array = model.group[i]
@@ -90,7 +86,6 @@ func _draw() -> void:
 	var highlight := style==2 and focus_step.is_empty() and not mini
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*SIDE)
 	draw_rect(bounds,base)
-	if paper: draw_texture_rect(paper,bounds,false,Color(1,1,1,0.8))
 
 	var font := get_theme_default_font()
 	for i in n*n:
@@ -121,6 +116,10 @@ func _draw() -> void:
 		if preview_mode and skin.has("fixed_bg") and model.fixed(i):
 			draw_rect(Rect2(origin,Vector2.ONE*step),skin.fixed_bg)
 		if bg.a and not preview_mode: draw_rect(Rect2(origin,Vector2.ONE*step),bg)
+		if glow and sel==i:
+			for ring in 4:
+				var tint := Color(accent,(4-ring)*0.088)
+				draw_rect(Rect2(origin,Vector2.ONE*step).grow(-4-2*ring),tint,false,2,true)
 		if not preview_mode and prefs.get("debug_frame",false) and i==sel and focus_step.is_empty():
 			var inset := 4 if dense else 7
 			draw_rect(Rect2(origin+Vector2.ONE*inset,Vector2.ONE*(step-2*inset)),accent,false,3 if dense else 4)
@@ -219,3 +218,12 @@ func _draw() -> void:
 				var center := corner+(Vector2.ONE+normal)*step*0.5
 				var tangent := normal.orthogonal()*(step+width)*0.5
 				draw_line(center-tangent,center+tangent,accent,width,true)
+	if trail and flash>0.0:
+		var f := clampf(1.0-flash/maxf(0.01,0.38*prefs.get("effects_strength",1.0)),0,1)
+		for i in lit:
+			var center := (Vector2(i%n,i/n)+Vector2.ONE*0.5)*step
+			for j in 6:
+				var pt := center+Vector2.from_angle(TAU*j/6+f*0.37)*step*(0.24+0.24*f)
+				var side := step*(0.18-0.07*f)
+				var ink_star := Color("ffb628") if j%2==0 else accent
+				draw_texture_rect(preload("res://themes/insignia/sparkle.svg"),Rect2(pt-Vector2.ONE*side/2,Vector2.ONE*side),false,Color(ink_star,1.0-f))

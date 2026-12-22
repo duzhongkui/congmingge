@@ -144,8 +144,56 @@ func cases() -> void:
 				assert(ui.last_result.has("year")==(preset=="finale"))
 				ui.victory.skip()
 		await process_frame
+	dev.run("rewards")
+	var rewards = dev.fixtures.rewards
+	var snapshot := var_to_bytes(ui.data)
+	var report: Dictionary = rewards.audit()
+	assert(report.size()==18 and not report.values().has(false),str(report))
+	assert(var_to_bytes(ui.data)==snapshot)
+	rewards.jump()
+	assert(ui.growth.level==30 and ui.skins.owned.size()==7)
+	for lv in [1,20,100]:
+		rewards.apply_level(lv)
+		assert(ui.growth.level==lv and dev.valid_save(dev.saved()))
+		for item in ui.hub.reward_list():
+			assert(item.got==(lv>=item.lv))
+			if item.skin: continue
+			ui.hub.rewards.detail(item,rewards.show)
+			if item.got:
+				var on: bool = ui.growth.enabled(item.lv)
+				ui.hub.rewards.toggle(item,rewards.show)
+				assert(ui.growth.enabled(item.lv)!=on)
+		await process_frame
+	for lv in [20,100]:
+		rewards.apply_level(lv,true)
+		assert(ui.growth.level==lv-1 and ui.page=="play")
+		ui.input_digit(ui.model.answer[ui.model.selected])
+		assert(ui.page=="win" and ui.growth.level>=lv)
+		assert(ui.skins.owned.has("south") and ui.skins.owned.has("north"))
+		assert(ui.growth.p.earned.has("summit_100")== (lv==100))
+		ui.victory.skip()
+		await process_frame
+	for lv in [15,60,70,80,100]:
+		ui.preview_finish("cafe",rewards.show,3,"reward"+str(lv))
+		assert(ui.victory.prize.more==(lv==15) and ui.victory.effect(60)==(lv==60))
+		assert(ui.victory.prize.comet==(lv==70) and ui.victory.prize.finale==(lv==80))
+		assert(ui.victory.prize.coronation==(lv==100))
+		ui.victory.frame(1.83,false)
+		ui.victory.skip()
+		await process_frame
+	dev.ui.preview_skin("north")
+	dev.ui.preview_season(10)
+	dev.ui.preview_hour(14)
+	assert(ui.skins.id=="north" and dev.season==10 and dev.hour==14)
+	assert(dev.valid_save(dev.saved()))
 	dev.run("calendar/year")
-	assert(ui.growth.full_months("2026")==12)
+	assert(ui.growth.full_months("2026")==12 and ui.skins.current()=="north")
+	dev.run("journeys")
+	assert(ui.growth.p.journeys.south.size()==3 and ui.growth.p.journeys.north.size()==2)
+	assert(not ui.growth.p.earned.has("horizons_3"))
+	ui.input_digit(ui.model.answer[ui.model.selected])
+	assert(ui.page=="win" and ui.last_result.medals.has("horizons_3") and dev.valid_save(dev.saved()))
+	ui.victory.skip()
 	dev.run("calendar/leap")
 	assert(ui.today()=="2024-02-29")
 	dev.run("manual")
@@ -195,7 +243,7 @@ func scenarios() -> void:
 			if id=="result/legend": assert(ui.victory.grid.model.n==9)
 			if id=="result/record": assert(ui.victory.r.previous_best>ui.victory.r.time)
 		if id=="current": assert(ui.key=="6-4/63" and ui.model.selected==15)
-		if id=="unlock": assert(ui.growth.p.xp==ui.growth.required_xp(8)-1)
+		if id=="unlock": assert(ui.growth.p.xp==ui.growth.required_xp(10)-1)
 		if id=="replay": assert(ui.growth.p.stars.has(ui.key))
 		if id=="daily_last": assert(ui.key.count("/")==2)
 		if id=="calendar/full":

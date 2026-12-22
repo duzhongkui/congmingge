@@ -52,6 +52,12 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
             dest.write_text(tokens.sub(lambda m: names.get(m[0],m[0]),code),encoding="utf8")
         else:
             shutil.copyfile(f,dest)
+            # Keep illustrated backgrounds near their WebP source size in Android exports.
+            if f.suffix==".webp" and f.parent.name=="journeys":
+                options = f.with_suffix(".webp.import").read_text(encoding="utf8")
+                options = options.replace("compress/mode=0","compress/mode=1").replace(
+                    "compress/lossy_quality=0.7","compress/lossy_quality=0.92")
+                dest.with_suffix(".webp.import").write_text(options,encoding="utf8")
     grids = stage/"data/grids"
     grids.mkdir()
     bank = json.loads((SRC/"bank.json").read_text(encoding="utf8"))
@@ -74,9 +80,10 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         assert not any(f.endswith((".gd",".py","bank.json")) or "/smoke_" in f for f in files)
         for entry in ("hints/coach.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
             assert "assets/"+entry in files, entry
-        for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc"):
+        for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc","themes/insignia/LICENSE.txt",
+                      "themes/fonts/fredoka-OFL.txt","themes/fonts/spacemono-OFL.txt"):
             assert "assets/"+entry in files, entry
-        for theme in ("cafe","orbit","handheld"):
+        for theme in ("cafe","orbit","handheld","south","north","abyss","arcana"):
             for stem in ("chords","melody"):
                 assert any(f"/{theme}_{stem}.ogg-" in name and name.endswith(".oggvorbisstr") for name in files)
         assert "res/mipmap-anydpi-v26/icon.xml" in files

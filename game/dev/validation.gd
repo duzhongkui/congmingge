@@ -49,7 +49,7 @@ func valid(profile: Dictionary) -> bool:
 	for name in ["intro","timer","clean","sound","music","buzz","advance","dark","focus","peers","region"]:
 		if not profile.get(name) is bool: return false
 	if not integer(profile.get("completed")) or not integer(profile.get("home_size"),4,9): return false
-	if not integer(profile.get("home_layout"),0,h.HOME_COUNT-1) or not integer(profile.get("coast_layout",0),0,4): return false
+	if not integer(profile.get("home_layout"),0,7) or not integer(profile.get("coast_layout",0),0,4): return false
 	for name in ["note_scale","line_scale","effects_strength","buzz_strength","music_volume","sound_volume"]:
 		if not number(profile.get(name),3.0): return false
 	if profile.last and not valid_key(profile.last): return false
@@ -82,13 +82,24 @@ func valid_growth(p: Dictionary) -> bool:
 	if not number(p.get("seconds")) or not integer(p.get("font"),0,3): return false
 	for name in ["bonus","effects","confetti","frame"]:
 		if not p.get(name) is bool: return false
+	for key in h.growth.SWITCHES.values():
+		if not p.get(key,true) is bool: return false
+	if not p.get("editions",{}) is Dictionary: return false
+	for period in p.get("editions",{}):
+		if not p.calendar_awards.has(period) or not valid_date(p.editions[period]): return false
+	if p.has("journeys"):
+		if not p.journeys is Dictionary: return false
+		for k in ["south","north"]:
+			if not p.journeys.get(k) is Dictionary or p.journeys[k].size()>3: return false
+			for id in p.journeys[k]:
+				if not h.order.layouts.has(id) or not p.journeys[k][id] is bool: return false
 	for name in ["pins","chain","history","tasks"]:
 		if not p.get(name) is Array: return false
-	if not valid_date(p.get("last")) or p.get("skin") not in h.Kit.IDS: return false
+	if not valid_date(p.get("last")) or p.get("skin") not in h.Kit.IDS+h.Kit.RETIRED: return false
 	if not p.get("title") is String or (p.title and not h.growth.by_id.has(p.title)): return false
 	for name in ["owned","new_themes"]:
 		for key in p[name]:
-			if key not in h.Kit.IDS or not p[name][key] is bool: return false
+			if key not in h.Kit.IDS+h.Kit.RETIRED or not p[name][key] is bool: return false
 	if not p.get("unread",{}) is Dictionary: return false
 	for id in p.get("unread",{}):
 		if not p.earned.has(id): return false

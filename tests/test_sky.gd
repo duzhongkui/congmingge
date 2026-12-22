@@ -111,6 +111,7 @@ func test_layout_reload() -> void:
 	ui.data.sound = false
 	ui.data.music = false
 	root.add_child(ui)
+	for key in ui.Kit.IDS: ui.skins.owned[key] = true
 	var last: int = ui.HOME_COUNT-1
 	for i in last: ui.switch_layout()
 	assert(ui.data.home_layout==last)
@@ -135,12 +136,12 @@ func test_level_controls(ui) -> void:
 			assert(ui.data.games.is_empty())
 		var current: String = ui.preview_key
 		match layout:
-			5: # Orbit
+			1: # Orbit
 				ui.flip_orbit()
 				assert(ui.orbit_preview and ui.preview_key==current)
 				ui.flip_orbit()
 				assert(not ui.orbit_preview and ui.preview_key==current)
-			6: # Café
+			0: # Café
 				var dates := []
 				for button in ui.panel.find_children("*","Button",true,false):
 					if button.has_meta("challenge"): dates.append(button.get_meta("challenge"))
@@ -153,7 +154,7 @@ func test_level_controls(ui) -> void:
 					ui.hub_back.call()
 					assert(ui.page=="home" and ui.preview_key==current)
 					break
-			7: # Handheld
+			2: # Handheld
 				ui.swap()
 				var replacement: String = ui.preview_key
 				ui.set_level(1)
@@ -189,6 +190,7 @@ func run() -> void:
 	ui.data.intro = true
 	ui.data.home_layout = 0
 	root.add_child(ui)
+	for key in ui.Kit.IDS: ui.skins.owned[key] = true
 	for group in ["7-4","8-5","9-5"]:
 		for i in 100:
 			var puzzle: Array = ui.library.get_puzzle(group,i)

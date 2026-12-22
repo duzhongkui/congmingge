@@ -70,5 +70,25 @@ for i,a in enumerate(sorted(out,key=lambda a:a["weight"])):
     r=sum(i>=t for t in [35,60,80,95])
     a.pop("weight")
     a.update(rarity=r,xp=[10,25,50,100,300][r])
+# Extra collections are optional. Old badge ranks and the Grand Slam stay unchanged.
+out += [
+    dict(id="horizons_3", name="山河万里", category=categories[9], metric="horizons",target=3,
+         description="在烟雨江南和塞北长歌中各通关 3 道不同题目",secret="向南听雨，向北追风",rarity=4,xp=300),
+    dict(id="summit_100", name="巅峰桂冠", category=categories[5], metric="summit",target=100,
+         description="达到 100 级，永久收藏满级徽章",secret="",rarity=4,xp=0)
+]
+symbols = """book-open pencil flag notebook-pen undo-2 lightbulb network calculator pen-tool sprout
+footprints graduation-cap sparkles gem hammer feather pickaxe anvil brain-circuit pyramid mountain castle
+grid-3x3 table-2 badge layout-grid panels-top-left shield grid-2x2 grid-2x2-check boxes columns-3 panel-top grid-2x2-plus
+leaf anchor hand-heart swords shield-check key-round axe telescope gamepad-2 sword
+fingerprint diamond copy scan-eye triangle crosshair binary divide link-2 ban book-check orbit
+wind brain star layers badge-check microscope diamond-plus flame droplet shield-plus
+clock zap rabbit bolt gauge rocket timer timer-reset
+sunrise coffee smile tree-pine trees calendar-days calendar-check moon calendar-range tree-deciduous
+sun map scroll-text route globe sun-medium sparkle trophy medal crown
+dices heart rotate-ccw repeat-2 infinity award mountains jewel""".split()
+assert len(symbols)==len(out)
+for item,symbol in zip(out,symbols):
+    item["symbol"]=symbol
 path=Path(__file__).resolve().parents[1]/"game/data/achievements.json"
 path.write_text(json.dumps(out,indent=2,ensure_ascii=False),encoding="utf8")

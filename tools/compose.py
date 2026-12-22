@@ -5,7 +5,6 @@ from pathlib import Path
 from functools import lru_cache
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt
 
 ROOT = Path(__file__).resolve().parents[1]
 SR = 32000
@@ -37,6 +36,19 @@ def sound(kind, midi, length):
             y += amp*(.71*np.sin(phase)+.29*np.sin(phase*1.00145))*np.exp(-.48*(i-1)*t)
         y += .028*np.random.default_rng(midi).normal(size=t.size)*np.exp(-58*t)
         decay = 1.12 * (f/360)**.39
+    elif kind in ("bow","flute","lute"):
+        vibrato = w + (.6 if kind == "bow" else .22)*np.sin(31*t)*(1-np.exp(-5*t))
+        if kind=="bow":
+            y = sum(np.sin(i*vibrato+.2*i)*a for i,a in enumerate([0,1,.34,.22,.12,.09,.03]))
+            attack,decay,release = .17,.27,3.4
+        elif kind=="flute":
+            y = np.sin(vibrato)+.21*np.sin(2*vibrato)+.04*np.sin(3*vibrato)
+            y *= .98+.05*np.sin(t*29)
+            attack,decay,release=.091,.38,4
+        else:
+            y = sum(np.sin(w*i*(1+.000075*i*i))*a*np.exp(-.8*(i-1)*t)
+                    for i,a in enumerate([0,1,.42,.38,.28,.14,.07,.06,.08]))
+            attack,decay=.007,1.34
     elif kind == "guitar":
         y = (np.sin(w)+.41*np.sin(2*w+.36)*np.exp(-2*t)+.21*np.sin(3*w)*np.exp(-4*t)
              + .13*np.sin(w*5.002)*np.exp(-8*t))
@@ -78,11 +90,34 @@ def render(theme):
         if n<len(x):
             parts[part,:len(x)-n] += x[n:]
 
+    scores = {
+        "south": ("flute","lute",[62,65,69,72,69,67,65,60],[38,41,36,34]),
+        "north": ("bow","guitar",[57,64,62,69,67,64,62,60],[33,41,36,31]),
+        "abyss": ("piano","pad",[76,71,69,64,72,67,64,59],[33,36,40,31]),
+        "arcana": ("bell","piano",[74,77,81,76,79,74,72,69],[38,34,36,33])
+    }
     for bar in range(48):
         sec, j = divmod(bar,8)
         if space:
             j = (bar//2)%8
         start = bar*4
+        if theme in scores:
+            lead, arp, motif, bases = scores[theme]
+            root = bases[(bar//2+sec)%4]
+            minor = root in [33,38,40]
+            play(0,start,root,3.3,"bass",.29,0)
+            for k,interval in enumerate([12,19,24,15 if minor else 16,19]):
+                play(0,start+.75*k,root+interval,2 if arp=="pad" else 1.35,arp,.19 if arp=="pad" else .32,k*.14-.28)
+            if sec!=3:
+                for k in range(2 if j%4!=3 else 1):
+                    n = motif[(2*j+k+sec)%8]
+                    play(1,start+2*k,n,1.88,lead,.43,.13)
+                    if k and j%2==0: play(1,start+3.25,motif[(2*j+sec+2)%8],.66,lead,.31,-.24)
+            if theme=="abyss" and bar%3==0:
+                play(1,start+1.75,83,.3,"bell",.13,-.52)
+            if theme=="arcana" and j%2==0:
+                play(0,start+.4,root+24,3.1,"pad",.21,.27)
+            continue
         chord = VOICES[j]
         comp = 'key' if retro else 'guitar' if sec in (1,2,4) else 'piano'
         play(0,start,BASS[j],2.65,'bass',.48 if not space else .35,-.07)
@@ -124,6 +159,10 @@ def render(theme):
     for part in parts:
         for dt, gain in ((.033,.091),(.047,.078),(.126,.056),(.219,.047),(.417,.12),(.834,.07),(1.251,.033)):
             part += np.roll(part[:,::-1], round(SR*dt), axis=0)*gain*(1.25 if space else .72)
+        if theme in scores:
+            part[:] = .5*part+.25*(np.roll(part,1,axis=0)+np.roll(part,-1,axis=0))
+            continue
+        from scipy.signal import butter, sosfilt
         filt = butter(2,5100 if not retro else 3600,btype='low',fs=SR,output='sos')
         part[:] = sosfilt(filt,np.vstack((part[-2048:],part)),axis=0)[2048:]
     # Keep the Vorbis boundary quiet without sacrificing the wrapped room tails.
@@ -151,5 +190,5 @@ def render(theme):
 
 
 if __name__ == '__main__':
-    for name in ('cafe','orbit','handheld'):
+    for name in ('cafe','orbit','handheld','south','north','abyss','arcana'):
         render(name)

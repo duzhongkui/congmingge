@@ -90,24 +90,22 @@ func show_list() -> void:
 		h.label("全部主题已解锁",526)
 	sc.set_deferred("scroll_vertical",scroll)
 
-# Keep the covers free of UI miniatures. Crop the train at the bridge and retain
-# the cat's open book, the astronaut and the console keys even in the wider banner.
+# Use the same artwork in the full-size banner and gallery cards.
 class Cover:
 	extends Control
 	var id: String
 	var paper: Color
 	var banner: bool
 	var texture: Texture2D
+	var mascot: Texture2D
 
 	func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO,size)
 		var file: String = Kit.BANNERS.get(id,id+"_sm")
-		if id=="sky": file = "express"
 		texture = load("res://themes/art/"+file+".webp")
 		var fit := maxf(size.x/texture.get_width(),size.y/texture.get_height())
 		var sample := size/fit
 		var start := (texture.get_size()-sample)*0.5
-		if id=="sky": start.y *= 1.55
 		draw_texture_rect_region(texture,rect,Rect2(start,sample))
 		match id:
 			"orbit":
@@ -117,8 +115,10 @@ class Cover:
 				draw_set_transform(size*0.5,-0.14)
 				draw_texture_rect(preload("res://themes/art/pocket.svg"),Rect2(-120,-80,240,160),false)
 				draw_set_transform(Vector2.ZERO)
-			"sky":
-				draw_texture_rect(preload("res://themes/art/bird.svg"),Rect2(size.x-108,size.y-89,88,84),false)
+			_:
+				if id in Kit.JOURNEYS:
+					mascot = load("res://themes/art/journeys/"+id+".svg")
+					draw_texture_rect(mascot,Rect2(size.x-182,45,160,128),false)
 		if banner:
 			for i in 55: draw_rect(Rect2(i,0,1,size.y),Color(paper,1.0-i/55.0))
 
@@ -169,7 +169,6 @@ func card(k: String, parent: Control, at: Vector2, sc: ScrollContainer, chosen: 
 	else:
 		var sub := ""
 		if not kit.owned.has(k): sub = "Lv.%d" % Kit.META[k][5]
-		elif k=="sky": sub = L.say("5 种布局","5 layouts")
 		elif kit.growth.p.new_themes.has(k): sub = L.say("新","New")
 		words(b,Kit.title(k),18,196,201 if sub else 276,74,27,c.ink)
 		if sub: words(b,sub,207,196,91,74,21,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -178,7 +177,6 @@ func try_skin(k: String,resume_demo:=false) -> void:
 	if k!=current: stop_music()
 	current = k
 	if not resume_demo:
-		h.coast_trial = clampi(h.data.get("coast_layout",0),0,4)
 		scene = HOME
 		samples.clear()
 		demo = null
@@ -200,10 +198,6 @@ func redraw() -> void:
 		PLAY: play_preview()
 		FINISH: h.preview_finish(current,back)
 
-func next_coast() -> void:
-	h.coast_trial = (h.coast_trial+1)%5
-	peek()
-
 func peek() -> void:
 	scene = HOME
 	var original: String = h.preview_key
@@ -223,7 +217,7 @@ func preview_controls() -> void:
 	var children: Array = h.panel.get_children()
 	var frame := Control.new()
 	frame.size = h.panel.size
-	var extra := 78 if scene==FINISH or current=="sky" else 0
+	var extra := 78 if scene==FINISH else 0
 	var factor := (frame.size.y-371-extra)/frame.size.y
 	frame.position = Vector2((720-720*factor)*0.5,250)
 	frame.scale = Vector2.ONE*factor
@@ -236,8 +230,6 @@ func preview_controls() -> void:
 	for child in children: child.reparent(frame,false)
 	if scene==FINISH:
 		h.flat(L.say("重播通关","Replay finish"),187,h.panel_height()-194,346,72,redraw,"redo")
-	elif current=="sky":
-		h.flat(L.say("换布局  %d / 5","Layout  %d / 5") % (h.coast_trial+1),187,h.panel_height()-194,346,72,next_coast,"swap")
 	navigation()
 
 func navigation() -> void:
@@ -254,16 +246,17 @@ func navigation() -> void:
 	tabs([L.say("首页","Home"),L.say("对局","Play"),L.say("结算","Finish")],157,scene,change_scene)
 	var owned: bool = kit.owned.has(current)
 	var is_current: bool = kit.id==current
-	var layout_changed: bool = current=="sky" and h.coast_trial!=h.data.get("coast_layout",0)
 	var title := L.t("应用主题")
-	if is_current: title = L.say("应用布局","Apply layout") if layout_changed else L.t("使用中")
+	if is_current: title = L.t("使用中")
 	if not owned:
 		var y: int = h.panel_height()-101
 		h.label(kit.condition(current),y,57,26)
 		h.sheet(110,y+64,500,8,4,0,h.colors.edge)
 		var fraction := float(h.growth.p.xp)/maxi(1,h.growth.required_xp(Kit.META[current][5]))
 		h.sheet(110,y+64,clampf(fraction,0,1)*500,8,4,0,h.colors.key)
-	elif is_current and not layout_changed:
+	elif is_current and direct and current!="cafe":
+		h.btn(L.say("恢复默认主题","Use default theme"),36,h.panel_height()-105,648,restore_default,84,true)
+	elif is_current:
 		h.flat(title,180,h.panel_height()-105,360,84,func(): pass,"check",29,32).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	else:
 		h.btn(title,36,h.panel_height()-105,648,apply_preview,84,true)
@@ -280,9 +273,12 @@ func audition() -> void:
 		auditioning = true
 	redraw()
 
+func restore_default() -> void:
+	current = "cafe"
+	apply_preview()
+
 func apply_preview() -> void:
 	if not kit.owned.has(current): return
-	if current=="sky": h.data.coast_layout = h.coast_trial
 	if not kit.apply(current): return
 	stop_music()
 	h.set_audio()

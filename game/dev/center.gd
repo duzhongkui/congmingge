@@ -10,13 +10,14 @@ const REPORT := "user://dev_tests.json"
 const QUICK := ["first","compare","last","multiple"]
 const ORIGINAL := ["data","growth","hub","skins","gallery","model","key","proof","proof_index","elapsed",
 	"locked","last_result","reward_text","preview_history","preview_key","choices","home_board","onboarding",
-	"lesson_step","recovered","hub_back","games_back","games_offset","return_game","orbit_preview","coast_trial"]
+	"lesson_step","recovered","hub_back","games_back","games_offset","return_game","orbit_preview"]
 var h
 var backup
 var fixtures
 var active := false
 var date := ""
 var hour := -1
+var season := 0
 var coach_state := {}
 var lab_state := {}
 var sim_height := 0
@@ -139,6 +140,7 @@ func exit() -> void:
 	hidden_until = 0
 	date = ""
 	hour = -1
+	season = 0
 	scene = ""
 	backup.pending = {}
 	# pause_game() normally persists. Leave its write routed to the now idle
@@ -173,7 +175,7 @@ func save() -> void:
 
 func write_profile(profile: Dictionary) -> bool:
 	if not active: return false
-	var value := {"profile":profile,"date":date,"hour":hour,"scene":scene,"puzzle":puzzle}
+	var value := {"profile":profile,"date":date,"hour":hour,"season":season,"scene":scene,"puzzle":puzzle}
 	if h.preview:
 		if not recovered: previous = memory
 		memory = value.duplicate(true)
@@ -195,6 +197,7 @@ func valid_save(value: Dictionary) -> bool:
 	if not value.get("profile") is Dictionary or not backup.valid(value.profile): return false
 	if value.get("date","")!="" and not backup.validator.valid_date(value.date): return false
 	if not backup.validator.integer(value.get("hour",-1),-1,23): return false
+	if not backup.validator.integer(value.get("season",0),0,12): return false
 	return value.get("scene","") is String and value.get("puzzle","") is String
 
 func resume() -> void:
@@ -208,6 +211,7 @@ func resume() -> void:
 		return
 	date = value.get("date","")
 	hour = value.get("hour",-1)
+	season = value.get("season",0)
 	scene = value.get("scene","copy")
 	puzzle = value.get("puzzle",Fixtures.SAMPLE)
 	running = true
@@ -267,6 +271,7 @@ func run(id: String) -> void:
 		"copy","current":
 			date = ""
 			hour = -1
+			season = 0
 			h.reload_profile(original.data.duplicate(true))
 			if id=="current" and h.data.games.has(original.key): h.start(original.key)
 			elif id=="current" and h.data.games.has(h.data.last): h.start(h.data.last)

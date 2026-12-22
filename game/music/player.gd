@@ -27,9 +27,7 @@ func setup(host) -> void:
 		layers.append(channel)
 
 func track_for(k: String) -> String:
-	if k in ["orbit","galaxy","night"]: return "orbit"
-	if k in ["handheld","chalk"]: return "handheld"
-	return "cafe"
+	return k if k in preload("res://themes/collection.gd").IDS else "cafe"
 
 func change(k: String,pos:=0.0,seek:=false) -> void:
 	var next := track_for(k)

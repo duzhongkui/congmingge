@@ -31,6 +31,7 @@ func audit() -> void:
 			problems.append([scope,"cut off",node.text.left(60)])
 
 func audit_homes() -> void:
+	for key in ui.Kit.IDS: ui.skins.owned[key] = true
 	var original_size: Vector2 = ui.size
 	ui.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var first_layout: int = ui.data.home_layout
@@ -40,10 +41,10 @@ func audit_homes() -> void:
 		for i in ui.HOME_COUNT:
 			assert(ui.panel.size.y==height and ui.data.home_layout==(first_layout+i)%ui.HOME_COUNT)
 			audit()
-			if ui.data.home_layout==5: # Orbit has a second face with the board.
+			if ui.skins.id=="orbit": # Orbit has a second face with the board.
 				ui.flip_orbit()
 				audit()
-			if ui.data.home_layout==7: # The handheld also displays totals in untimed mode.
+			if ui.skins.id=="handheld": # The handheld also displays totals in untimed mode.
 				var timer: bool = ui.data.timer
 				ui.data.timer = false
 				ui.home()

@@ -5,11 +5,13 @@ const DENSE := "9-5/40"
 const STARTER := "4-0/0"
 const L = preload("res://locale.gd")
 var h
+var rewards
 
 func _init(host) -> void:
 	h = host
+	rewards = preload("res://dev/rewards.gd").new(h)
 
-func fresh(day: String="",intro:=true) -> void:
+func fresh(day: String="",intro:=true,keep_skin:=false) -> void:
 	h.dev.date = day
 	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
 	# Keep comparison controls stable while resetting game and progression data.
@@ -17,7 +19,9 @@ func fresh(day: String="",intro:=true) -> void:
 		if h.data.has(pref): data[pref] = h.data[pref]
 	var skin: String = h.skins.id
 	h.reload_profile(data)
-	if skin in h.Kit.HOMES: h.skins.apply(skin)
+	if skin in h.Kit.HOMES:
+		if h.dev.active and keep_skin: h.skins.owned[skin] = true
+		h.skins.apply(skin)
 
 func round_for(id: String):
 	var parts := id.split("/")
@@ -143,7 +147,7 @@ func finish_flow(kind: String) -> void:
 		"replay": complete(id,0)
 		"badge": records(4)
 		"level","unlock":
-			var goal: int = 8 if kind=="unlock" else 2
+			var goal: int = 10 if kind=="unlock" else 2
 			h.growth.p.xp = h.growth.required_xp(goal)-1
 			h.growth.update_level()
 		"daily_last": id = h.daily_id(h.today())
@@ -152,9 +156,9 @@ func finish_flow(kind: String) -> void:
 
 func themes(kind: String) -> void:
 	fresh()
-	var level: int = {"default":1,"new":8,"some":20,"all":100}[kind]
+	var level: int = {"default":1,"new":10,"some":20,"all":100}[kind]
 	h.growth.p.xp = h.growth.required_xp(level)
-	h.growth.update_level()
+	h.growth.evaluate()
 	h.skins.unlock()
 	if kind!="new": h.growth.p.new_themes.clear()
 	h.growth.notices.clear()
@@ -174,7 +178,7 @@ func badge_case(kind: String) -> void:
 	var chosen := "%04d-%02d" % [year,h.dev.ui.month]
 	var whole := kind in ["year","finale","all"]
 	var day := "%04d-12-31" % year if whole else chosen+"-%02d" % h.growth.month_size(chosen)
-	fresh(day)
+	fresh(day,true,true)
 	if kind=="reset":
 		h.hub.profile()
 		return
@@ -204,7 +208,7 @@ func calendar(kind: String) -> void:
 		"full":"2026-04-30","again":"2026-04-09","four":"2021-02-28",
 		"five":"2026-04-23","six":"2026-03-31","past":"2026-03-02",
 		"leap":"2024-02-29","year":"2026-12-31"}[kind]
-	fresh(day)
+	fresh(day,true,true)
 	match kind:
 		"first","again":
 			var id: String = h.daily_id(day)
@@ -224,6 +228,16 @@ func calendar(kind: String) -> void:
 	h.growth.notices.clear()
 	if kind=="year": h.hub.cups(2026)
 	else: h.hub.calendar("2026-02" if kind=="past" else day.left(7))
+
+func journeys() -> void:
+	if not h.dev.active: return
+	rewards.reset_at(h.growth.required_xp(20))
+	h.skins.apply("south")
+	for i in 3: complete("4-0/"+str(i),i)
+	h.skins.apply("north")
+	for i in 2: complete("4-0/"+str(i+3),i)
+	h.growth.notices.clear()
+	launch_board(SAMPLE,"last")
 
 func run(id: String) -> void:
 	var kind := id.get_slice("/",0)
@@ -256,6 +270,8 @@ func run(id: String) -> void:
 			records(int(arg))
 			if kind=="history": h.hub.history()
 			else: h.stats()
+		"journeys": journeys()
+		"rewards": rewards.show()
 		"theme": themes(arg)
 		"calendar": calendar(arg)
 		"month": badge_case(arg)

@@ -7,21 +7,14 @@ var focus := false
 var home_fill := Color.TRANSPARENT
 var scene_height := 0.0
 var artwork: Texture2D
-var material_tile: Texture2D
 
 func _init(skin: Dictionary, where: String) -> void:
 	page = where
 	c = skin
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(720,1200)
-	if c.id in Kit.HOMES:
-		if page!="home" and c.id!="cafe":
-			artwork = load("res://themes/art/"+Kit.BANNERS[c.id]+".webp")
-	elif c.id=="sky":
-		if page!="home": artwork = load("res://themes/art/coast_play.webp")
-	else: artwork = load("res://themes/art/"+c.id+".webp")
-	if c.id in ["chalk","paper","ink","wood"]:
-		material_tile = load("res://themes/art/"+c.id+"_grain.webp")
+	if page!="home" and (c.id in ["orbit","handheld"] or c.id in Kit.JOURNEYS):
+		artwork = load("res://themes/art/"+Kit.BANNERS[c.id]+".webp")
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(queue_redraw)
@@ -45,33 +38,11 @@ func coast(bounds: Rect2) -> void:
 	if page=="home":
 		draw_rect(bounds,c.bg if c.night else home_fill)
 		var tint := Color("454053") if c.night and c.id=="handheld" else Color.WHITE
-		if c.night and c.id=="sky": tint = Color("697aa0")
 		if artwork:
 			if inset.y<0:
 				draw_texture_rect_region(artwork,Rect2(inset.x,inset.y,width,-inset.y),Rect2(0,0,artwork.get_width(),2),tint)
 			draw_texture_rect(artwork,Rect2(inset.x,0,width,scene_height),false,tint)
 		return
-	var texture := artwork
-	var dim := texture.get_size()
-	var tint := Color("455476") if c.night else Color.WHITE
-	var h: float = get_parent().size.y
-	if inset.y<0:
-		draw_texture_rect_region(texture,Rect2(inset.x,inset.y,width,-inset.y),Rect2(0,0,dim.x,2),tint)
-	var bottom := maxf(0,bounds.end.y-h)
-	if bottom>0:
-		draw_texture_rect_region(texture,Rect2(inset.x,h,width,bottom),Rect2(0,dim.y-2,dim.x,2),tint)
-	if page in ["play","hint","combinations","notes"]:
-		var top := board_top(h)-17
-		var cut := roundf(dim.y*0.196)
-		draw_texture_rect_region(texture,Rect2(inset.x,0,width,top),Rect2(0,0,dim.x,cut),tint)
-		draw_texture_rect_region(texture,Rect2(inset.x,top,width,h-top),Rect2(0,cut,dim.x,dim.y-cut),tint)
-	else:
-		draw_texture_rect(texture,bounds,false,tint)
-		if page in ["pause","learned","reset","clear_notes","delete"]: return
-		draw_rect(Rect2(inset.x,inset.y,width,310-inset.y),Color(c.bg,0.65))
-		var offset := 91+int((h-1280)*0.24) if page in ["win","preview_end"] else 91
-		draw_style_box(Kit.box(Color(c.card,0.94),38),Rect2(14,offset,692,h-offset-10))
-
 func _draw() -> void:
 	# The safe area can be off-center. Fill the viewport past both safe edges,
 	# but never draw past a clipped home or victory miniature in the gallery.
@@ -83,40 +54,12 @@ func _draw() -> void:
 		var fill: Color = c.card.lerp(c.bg,0.5) if focus else c.bg
 		draw_rect(bounds,fill)
 		return
-	if c.id in Kit.HOMES and page!="home":
-		story(bounds)
-		return
-	if c.id=="sky" or c.id in Kit.HOMES:
-		coast(bounds)
-		return
-	if material_tile:
-		draw_texture_rect(material_tile,bounds,false,Color(1,1,1,0.35))
-	if page=="home":
-		var top := maxf(-40,inset.y)
-		if inset.y<top:
-			draw_texture_rect_region(artwork,Rect2(inset.x,inset.y,width,top-inset.y),Rect2(0,0,artwork.get_width(),2))
-		draw_texture_rect(artwork,Rect2(inset.x,top,width,477-top),false)
-		var sheet := Kit.box(Color(c.bg,0.98),48)
-		draw_style_box(sheet,Rect2(inset.x,436,width,bounds.end.y-436+50))
-		if c.night: draw_rect(Rect2(inset.x,top,width,477-top),Color(c.bg,0.65))
-	elif page in ["win","preview_end","learned"]:
-		draw_texture_rect(artwork,Rect2(inset.x,inset.y,width,500-inset.y),false,Color(1,1,1,0.25))
-		if page=="learned": draw_style_box(Kit.box(c.card,32),Rect2(42,222,636,560))
-	else:
-		draw_texture_rect(artwork,Rect2(inset.x,inset.y,width,460-inset.y),false,Color(1,1,1,0.12))
-		for i in 18:
-			draw_rect(Rect2(inset.x,100+20*i,width,21),Color(c.bg,i/18.0))
-		if page=="lesson":
-			var top := 120
-			var mat := Kit.box(c.card,14,c.edge,2)
-			mat.shadow_color = Color.BLACK*Color(1,1,1,0.13)
-			mat.shadow_size = 14
-			mat.shadow_offset = Vector2(0,6)
-			draw_style_box(mat,Rect2(23,top-13,674,674))
+	if page=="home": coast(bounds)
+	else: story(bounds)
 
 func story(bounds: Rect2) -> void:
 	draw_rect(bounds,c.bg)
-	if artwork:
+	if artwork and c.id not in Kit.JOURNEYS:
 		if c.id=="handheld" and page in ["play","win","preview_end"]:
 			# Keep the decorative shell seam out of the clock, operation rows and result title.
 			var dim := artwork.get_size()
@@ -125,6 +68,11 @@ func story(bounds: Rect2) -> void:
 			draw_texture_rect(artwork,bounds,false,Color("454053") if c.id=="handheld" and c.night else Color.WHITE)
 		if c.id=="orbit": draw_rect(bounds,Color("0e1433",0.63))
 	var height: float = get_parent().size.y
+	if c.id in Kit.JOURNEYS and artwork:
+		var dim := 0.11 if c.night or page!="play" else 0.19
+		draw_texture_rect(artwork,Rect2(0,0,720,450),false,Color(1,1,1,dim))
+		for i in 64:
+			draw_rect(Rect2(0,194+i*4,720,4),Color(c.bg,i/63.0))
 	if c.id=="cafe":
 		var paw = preload("res://themes/icons/paw.svg")
 		for i in 12:
@@ -150,7 +98,9 @@ func story(bounds: Rect2) -> void:
 	if page in ["pause","reset","delete","clear_notes"]: return
 	var inset := 96+int((height-1280)*0.24) if page in ["win","preview_end"] else 96
 	var page_rect := Rect2(18,inset,684,height-inset-19)
-	if c.id=="cafe":
+	if c.id in Kit.JOURNEYS:
+		draw_style_box(Kit.box(c.card,30,c.edge,2),page_rect)
+	elif c.id=="cafe":
 		draw_style_box(Kit.box(c.edge if c.night else Color("e5c38d"),32),Rect2(page_rect.position+Vector2(0,7),page_rect.size))
 		draw_style_box(Kit.box(c.card,32),page_rect)
 		for i in 8:

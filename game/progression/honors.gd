@@ -66,7 +66,11 @@ func draw(layout: int) -> void:
 			hub.month_art(month,40,10,640,205)
 			h.sheet(253,4,214,27,4,0,Color("f7c75b",0.78)).rotation = -0.04
 			text(month,53,221,185,65,27,c.key,HORIZONTAL_ALIGNMENT_LEFT)
-			text("Lv.%d  ·  %s" % [g.level,g.title()],235,221,424,65,29,c.ink,HORIZONTAL_ALIGNMENT_RIGHT)
+			var title := text("Lv.%d  ·  %s" % [g.level,g.title()],235,221,424,65,29,c.ink,HORIZONTAL_ALIGNMENT_RIGHT)
+			if g.enabled(90): hub.rewards.shimmer(title)
+			if g.enabled(50):
+				hub.seal(int(g.today.left(4)),0,501,59,120)
+				hub.rewards.stand(561,173,0.93)
 			meter(52,298,615,ratio())
 			h.flat("",38,215,644,103,hub.levels).accessibility_name = L.t("等级奖励")
 			metrics(323)
@@ -99,7 +103,8 @@ func hero(map:=false) -> void:
 	var x := 70 if map else 293
 	for r in [101,88]:
 		h.sheet(cx-r,140-r,2*r,2*r,r,0,Color(front,0.095))
-	if p.frame and g.level>=50:
+	if g.enabled(50):
+		hub.rewards.stand(cx,216)
 		for i in 23:
 			var pt := Vector2(cx,140)+Vector2.from_angle(-PI*0.29+i*PI*1.58/22)*102
 			h.sheet(pt.x-4,pt.y-4,9,9,5,0,Color("ffda87"))
@@ -107,12 +112,14 @@ func hero(map:=false) -> void:
 		hub.seal(int(g.today.left(4)),0,cx-78,62,156)
 	elif latest:
 		var a: Dictionary = latest[0]
-		hub.emblem(h.panel,hub.categories.find(a.category),int(a.rarity),cx-81,57,162)
+		hub.medal(a,cx-81,57,162)
 	elif h.is_story(): h.mascot(cx-80,67,160,146)
 	else: hub.emblem(h.panel,9,4,cx-76,64,152)
-	var heading: String = L.say("勋章图鉴","Badge atlas") if map else g.title()
+	var heading: String = g.title() if not map or g.enabled(90) else L.say("勋章图鉴","Badge atlas")
 	var xp := L.t("已满级") if g.level==100 else "%d / %d EXP" % [g.progress,50+20*g.level]
-	text(heading,x,42,363,69,37,front,HORIZONTAL_ALIGNMENT_LEFT)
+	var title := text(heading,x,42,363,69,37,front,HORIZONTAL_ALIGNMENT_LEFT)
+	h.victory.fit(title)
+	if g.enabled(90): hub.rewards.shimmer(title)
 	text("%d / %d" % [g.active_earned(),g.catalog.size()] if map else "Lv.%d     %s" % [g.level,xp],x,113,362,48,26,front,HORIZONTAL_ALIGNMENT_LEFT)
 	var value: float = float(g.active_earned())/g.catalog.size() if map else ratio()
 	h.sheet(x,177,330,12,6,0,Color(front,0.24))
@@ -149,9 +156,9 @@ func cell(a: Dictionary,x: int,y: int,width: int,side: int,featured: bool,area: 
 	if featured: hub.mount(cx,y+side/2,side+20)
 	if hidden: h.picture("icons/lock.svg",cx-31,y+10,62,62).modulate = c.soft
 	else:
-		hub.emblem(h.panel,hub.categories.find(a.category),int(a.rarity) if got else 0,cx-side/2,y,side)
+		hub.medal(a,cx-side/2,y,side,got)
 		var medal = h.panel.get_child(-1)
-		if not got: medal.modulate.a = 0.48
+		if not got: medal.modulate.a = 0.76
 		elif a.rarity>=3 and p.effects and h.data.effects_strength>0 and not h.preview:
 			var shine = h.picture("icons/star.svg",cx+side/5,y+side/4,24,24)
 			shine.modulate = Color("ffe990")
@@ -179,7 +186,7 @@ func goals(y: int) -> int:
 		return y+90
 	for a in targets.slice(0,2):
 		h.sheet(39,y,642,120,22,0,c.peer)
-		hub.emblem(h.panel,hub.categories.find(a.category),0,58,y+16,83)
+		hub.medal(a,58,y+16,83,false)
 		text(a.name,163,y+5,332,68,26,c.ink,HORIZONTAL_ALIGNMENT_LEFT)
 		text(count(a),499,y+5,158,68,23,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
 		meter(163,y+83,484,progress(a))
@@ -203,7 +210,7 @@ func recent(y: int) -> int:
 	y += 74
 	for a in latest.slice(0,3):
 		h.sheet(93,y,3,122,1,0,c.edge)
-		hub.emblem(h.panel,hub.categories.find(a.category),int(a.rarity),50,y+8,89)
+		hub.medal(a,50,y+8,89)
 		text(a.name,160,y+4,313,92,28,c.ink,HORIZONTAL_ALIGNMENT_LEFT)
 		text(p.earned[a.id],470,y,196,103,24,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
 		h.flat("",40,y,640,104,hub.detail.bind(a,true)).accessibility_name = L.t(a.name)

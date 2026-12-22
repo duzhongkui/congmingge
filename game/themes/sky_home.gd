@@ -1,14 +1,10 @@
 extends RefCounted
 
 const L = preload("res://locale.gd")
-const Sea = preload("res://themes/sea_motion.gd")
-const Boat = preload("res://themes/voyage_art.gd")
+const Journey = preload("res://themes/journey.gd")
 const Motion = preload("res://themes/home_motion.gd")
 const Ink := Color("103254")
-const Blue := Color("105ec5")
-const Gold := Color("ffcd66")
 const White := Color.WHITE
-const Paper := Color("fffaf0")
 var h
 var c: Dictionary
 var height: int
@@ -17,7 +13,6 @@ var model
 var id: String
 var saved: bool
 var animate: bool
-var layout: int
 var extra: int
 var grade: String
 var grid: String
@@ -48,35 +43,17 @@ func prepare(sample, key: String, resume: bool, update: bool) -> void:
 
 func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 	prepare(sample,key,resume,update)
-	layout = h.Kit.HOMES.get(c.id,h.coast_trial if h.page=="peek" else h.data.get("coast_layout",0))
-	match layout:
-		0: express()
-		1: sail()
-		2: glider()
-		3: journal()
-		4: lagoon()
-		5: orbit()
-		6: cafe()
-		7: handheld()
-	header(White if c.night else [White,Ink,White,Ink,Ink,White,Color("543624"),Color("273541")][layout])
+	match c.id:
+		"orbit": orbit()
+		"cafe": cafe()
+		"handheld": handheld()
+		_: landscape()
+	header(White if c.dark else c.ink)
 
 func panorama(depth: int,opacity: float,top:=0) -> void:
 	var layer = h.hub.month_art(wallpaper,0,top,720,depth,c.id,true)
 	layer.modulate.a = opacity
 	layer.feather = true
-
-func scene(file: String,depth: int,fill: Color,water: int) -> void:
-	h.backdrop.home_scene(file,depth,fill)
-	if not file: return
-	if wallpaper:
-		panorama(roundi(height*0.39) if layout==1 else depth,0.59)
-	var motion := Sea.new()
-	motion.size = h.panel.size
-	motion.moving = moving
-	motion.scene = layout
-	motion.horizon = water
-	motion.scene_height = depth
-	h.panel.add_child(motion)
 
 func caption(txt: String,x: int,y: int,w: int,ht: int,fs: int,color: Color,align:=HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l: Label = h.label(txt,y,ht,fs,x,w)
@@ -160,191 +137,11 @@ func level_button(i: int,x: int,y: int,w: int,ht: int,txt: String,fs:=27) -> But
 	b.accessibility_name = L.t(h.LEVELS[i+1])
 	return b
 
-func strip(y: int,compact:=false) -> void:
-	var w := 100 if compact else 106
-	var x := 360-w*3
-	h.sheet(x-6,y-6,w*6+12,92,29,0,c.peer)
-	for i in 6:
-		var active: bool = model.n==i+4
-		var b := level_button(i,x+i*w,y,w,80,h.LEVELS[i+1])
-		paint(b,c.onkey if active else c.ink,c.key if active else Color.TRANSPARENT,23)
-		if not active and h.saved_for(i+4):
-			h.sheet(x+i*w+w/2-4,y+65,8,8,4,0,c.key)
-
 func links(y: int,fg: Color) -> void:
 	var daily = h.flat("每日挑战",141,y,438,86,h.hub.open_daily,"check" if done else "date",28,35)
 	paint(daily,fg)
 	if not done: h.sheet(449 if not L.english else 419,y+19,11,11,6,0,Color("ff9e36"))
 
-
-func express() -> void:
-	var top := 560+roundi(extra*0.50)
-	var bottom := height-146
-	var navy := Color("0b375a")
-	scene("express",top+85,navy,top-51)
-	brand(135,113+extra/10,450,true)
-	h.sheet(34,top,652,bottom-top,38,22,c.card)
-	var side := mini(309,bottom-top-309)
-	var cy := (top+bottom-258)/2
-	preview(216-side/2,cy-side/2,side)
-	caption(grade,380,cy-125,275,85,50,c.ink)
-	caption(grid+("   ·   "+timer if timer else ""),362,cy-40,308,71,29,c.key)
-	shuffle(402,cy+49,230,c.ink,c.peer)
-	strip(bottom-256,true)
-	for i in 29: h.sheet(70+20*i,bottom-152,11,3,1,0,c.edge)
-	for x in [20,671]: h.sheet(x,bottom-165,29,29,15,0,navy)
-	start_button(64,bottom-125,592,98,Blue,White,28)
-	links(height-114,White)
-
-func sail() -> void:
-	var side := mini(520,359+roundi(extra*0.58))
-	var cy := 535+roundi(extra*0.55)
-	scene("harbour",height,c.bg,roundi(height*0.21))
-	brand(56,133+extra/10,359,c.night)
-	var boat := Boat.new()
-	boat.moving = moving
-	boat.size = Vector2(263,215)
-	boat.position = Vector2(435,roundi(height*0.225)-164)
-	h.panel.add_child(boat)
-	var frame := side+43
-	var paper = h.sheet(360-frame/2,cy-frame/2,frame,frame,33,14,c.peer if c.night else Color("9adaee"))
-	paper.pivot_offset = paper.size/2
-	paper.rotation = -0.075
-	preview(360-side/2,cy-side/2,side,21,31)
-	var y := height-530
-	var info := grade+"   ·   "+grid+("   ·   "+timer if timer else "")
-	caption(info,37,y,405,76,28,c.ink)
-	shuffle(457,y,211,c.key,Color(c.card,0.88))
-	strip(height-411)
-	start_button(51,height-272,618,109,Color("0769c2"),White,55)
-	links(height-121,c.ink)
-
-func glider() -> void:
-	var top := 568+extra/2
-	var floor_y := height-325
-	scene("glider",top+39,Color("154994"),top-98)
-	brand(140,119+extra/10,440,true)
-	var cy := (top+floor_y)/2
-	var side := 266+extra/10
-	preview(187-side/2,cy-side/2-34,side,14,22)
-	shuffle(59,cy+side/2-11,254,White)
-	var ht := mini(131,(floor_y-top-30)/3)
-	for i in 6:
-		var x := 365+i%2*163
-		var y := cy-(3*ht+28)/2+i/2*(ht+14)
-		var active: bool = model.n==i+4
-		var fg := Ink if active else White
-		var b := level_button(i,x,y,149,ht,"")
-		paint(b,fg,White if active else Color("0c3576",0.52),24,Color(White,0.45))
-		caption(h.LEVELS[i+1],x,y+ht/2-46,149,53,31,fg)
-		caption("%d × %d" % [i+4,i+4],x,y+ht/2+4,149,43,23,Blue if active else Color("c4e4ff"))
-		if not active and h.saved_for(i+4): h.sheet(x+125,y+14,10,10,5,0,Gold)
-	if timer:
-		h.sheet(117,cy-side/2-100,140,44,22,0,Color("0c3678",0.92))
-		caption(timer,117,cy-side/2-101,140,44,25,White)
-	start_button(42,height-258,636,106,Gold,Ink,53)
-	links(height-119,White)
-
-func journal() -> void:
-	var ink: Color = c.ink if c.night else Color("123650")
-	var rust: Color = c.pop if c.night else Color("b34922")
-	scene("",0,Color("fffaf2"),0)
-	brand(38,128,316,c.night)
-	caption("Lv.%d" % h.growth.level,453,138,225,75,30,ink,HORIZONTAL_ALIGNMENT_RIGHT)
-	var top := 245
-	var depth := 318+extra/3
-	var pic := TextureRect.new()
-	pic.texture = load("res://themes/art/beacon.webp")
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.size = Vector2(644,644)
-	pic.position.y = -minf(68,435-depth)
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame := Control.new()
-	frame.position = Vector2(38,top)
-	frame.size = Vector2(644,depth)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.clip_contents = true
-	h.panel.add_child(frame)
-	frame.add_child(pic)
-	var lamp := Sea.new()
-	lamp.size = pic.size
-	lamp.position = pic.position
-	lamp.scene = layout
-	lamp.moving = moving
-	frame.add_child(lamp)
-	if wallpaper:
-		h.hub.month_art(wallpaper,38,top,644,depth,"sky",true).modulate.a = 0.71
-		h.sheet(38,top,644,depth,0,0,Color(Ink,0.3))
-	var calendar = h.flat("",38,top,644,depth,h.hub.open_daily)
-	calendar.accessibility_name = L.t("挑战日历")
-	var date := "%02d / %02d" % [int(today.substr(5,2)),int(today.right(2))]
-	caption(date,75,top+17,310,50,29,White,HORIZONTAL_ALIGNMENT_LEFT)
-	caption("每日挑战",71,top+58,230,78,46,White,HORIZONTAL_ALIGNMENT_LEFT)
-	var arrow_x := 215 if L.english else 303
-	h.sheet(arrow_x,top+70,55,55,28,0,Paper)
-	var arrow = h.picture("icons/left.svg",arrow_x+10,top+80,35,35)
-	arrow.flip_h = true
-	arrow.modulate = ink
-	var y := top+depth
-	var month := today.left(7)
-	var tally := "%d / %d" % [h.growth.p.months.get(month,0),h.growth.month_size(month)]
-	caption("今日已完成" if done else "本月完成",40,y+2,270,78,25,ink,HORIZONTAL_ALIGNMENT_LEFT)
-	caption(tally,400,y+2,276,78,28,rust,HORIZONTAL_ALIGNMENT_RIGHT)
-	h.sheet(38,y+81,644,2,0,0,Color(ink,0.32))
-	var bottom := height-180
-	var cy := (y+83+bottom)/2
-	var row := mini(88,(bottom-y-106)/6)
-	for i in 6:
-		var active: bool = model.n==i+4
-		var by := cy+(i-3)*row
-		var b := level_button(i,38,by,251,row-3,"")
-		var fg: Color = c.onkey if active else ink
-		paint(b,fg,ink if active else Color.TRANSPARENT,12)
-		caption(h.LEVELS[i+1],57,by,133,row-3,27,fg,HORIZONTAL_ALIGNMENT_LEFT)
-		caption("%d×%d" % [i+4,i+4],184,by,86,row-3,23,fg,HORIZONTAL_ALIGNMENT_RIGHT)
-		if not active and h.saved_for(i+4): h.sheet(44,by+row/2-6,8,8,4,0,rust)
-	var side := mini(354,row*6-52)
-	preview(500-side/2,cy-side/2-(20 if timer else 0),side)
-	if timer: caption(timer,325,cy+side/2-13,350,58,26,rust)
-	h.sheet(38,bottom+4,644,2,0,0,Color(ink,0.32))
-	shuffle(30,height-130,207,ink)
-	start_button(243,height-145,439,105,ink,c.onkey,16,34)
-
-func lagoon() -> void:
-	var night := Color("0a2d43")
-	var sun := Color("ffcb7d")
-	var water := 681+extra/2
-	scene("lagoon",water+47,night,water-154)
-	brand(172,132+extra/8,376,c.night)
-	var y := height-560-extra/3
-	for i in 6:
-		var active: bool = model.n==i+4
-		var x := 48+i*104
-		var b := level_button(i,x,y,104,123,"")
-		paint(b,White)
-		if i<5: h.sheet(x+52,y+28,105,3,1,0,Color("65909f"))
-		if active:
-			h.sheet(x+27,y+5,50,50,25,0,Color("654939"))
-			h.sheet(x+32,y+10,40,40,20,0,sun)
-			h.picture("icons/star.svg",x+39,y+17,26,26).modulate = night
-		else:
-			h.sheet(x+41,y+19,22,22,11,0,Color("75a2b3"))
-			h.sheet(x+46,y+24,12,12,6,0,night)
-		caption(h.LEVELS[i+1],x,y+52,104,60,28 if not L.english else 24,sun if active else Color("e4f7ff"))
-		if not active and h.saved_for(i+4): h.sheet(x+48,y+104,8,8,4,0,sun)
-	var cy := (y+127+height-149)/2
-	var side := mini(264,height-324-y)
-	h.sheet(47,cy-side/2-13,side+26,side+26,24,0,c.card if c.night else Paper)
-	preview(60,cy-side/2,side)
-	caption(grid,360,cy-139,309,68,44,White)
-	if timer:
-		caption(timer,369,cy-69,118,66,25,sun)
-		shuffle(495,cy-74,164,White)
-	else: shuffle(407,cy-74,214,White)
-	start_button(365,cy+31,308,98,sun,night,49,33)
-	h.sheet(52,height-139,616,2,0,0,Color(White,0.21))
-	links(height-116,White)
 
 func orbit() -> void:
 	const Yellow := Color("ffe592")
@@ -668,28 +465,72 @@ func boot_sound(button: Button) -> void:
 			t.tween_property(light,"self_modulate:a",0.0,0.3)
 			t.tween_callback(light.queue_free)
 
-func draw_classic(sample,key: String,resume: bool,update: bool) -> void:
-	prepare(sample,key,resume,update)
-	if wallpaper:
-		h.hub.month_art(wallpaper,0,0,720,436,c.id,true)
-		h.sheet(0,0,720,436,0,0,Color(c.bg,0.7))
-	h.flat("",18,20,86,84,h.open_themes,"palette",25,40)
-	if h.page=="home":
-		h.flat(L.say("我的题库","My puzzles"),111,20,178,76,h.hub.open_library,"saved" if h.data.favorites else "bookmark",23,25)
-		if saved: h.label(L.t("已填 %s") % model.progress(),20,76,23,294,205)
-		elif h.return_game: h.flat("返回上局",294,20,205,76,h.restore_game,"undo",23,25)
-	h.flat("",512,20,88,84,h.hub.profile,"trophy",25,40)
-	h.flat("",608,20,88,84,h.settings,"settings",25,40)
-	var u := height/844.0
-	h.label("SumSkies" if L.english else "晴格漫游",int(100*u)-54,108,int(40*u))
-	var side := roundi(225*u)
-	var x := (720-side)/2
-	var y := roundi(295*u-side/2)
-	h.sheet(x-19,y-19,side+38,side+38,31,21)
-	preview(x,y,side)
-	h.label(grid+("   ·   "+timer if timer else ""),roundi(465*u)-40,80,29,64,342)
-	shuffle(397,roundi(465*u)-38,250,c.ink)
-	strip(roundi(542*u)-40)
-	var b = h.btn("继续游戏" if saved else "开始游戏",55,roundi(605*u),610,h.start.bind(id),100,true,36)
-	h.icon(b,"play",38)
-	links(roundi(777*u)-43,c.ink)
+func landscape() -> void:
+	h.backdrop.home_scene("",0,c.bg)
+	var arc: bool = c.id=="arcana"
+	var sea: bool = c.id=="abyss"
+	var north: bool = c.id=="north"
+	var month := int(today.substr(5,2))
+	var hour: int = h.dev.hour if h.dev.active and h.dev.hour>=0 else Time.get_time_dict_from_system().hour
+	var stage := 430+extra/2
+	var y := 146
+	if h.dev.active and h.dev.season and not wallpaper: month = h.dev.season
+	if wallpaper.length()==7: month = int(wallpaper.right(2))
+	var period := wallpaper if wallpaper else "%s-%02d" % [today.left(4),month]
+	var art = h.hub.month_art(period,0,y,720,stage,c.id,true)
+	art.full = true
+	art.light = 1.0
+	if not wallpaper: art.variant = 0
+	var pet := Journey.new(c.id,month,hour,c.night,h.data.effects_strength if moving else 0.0,model.n==9)
+	pet.position.y = y
+	pet.size = Vector2(720,stage)
+	h.panel.add_child(pet)
+	var pet_area = h.flat("",0,y,720,stage,func():pass)
+	pet_area.gui_input.connect(pet.touch)
+	pet_area.accessibility_name = h.Kit.title(c.id)
+	var w := 242
+	h.sheet(34,104,294,98,29,5,c.card)
+	brand(60,116,w,c.dark,c.ink)
+	var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],409,111,269,75,h.hub.levels,"",24)
+	paint(xp,c.ink,c.card,34)
+	var row := y+stage
+	var symbols := {"arcana":["密信","Letter"],"abyss":["宝箱","Chest"],"south":["手账","Journal"],"north":["足迹","Trail"]}
+	h.sheet(28,row+12,664,98,26,6,c.card)
+	var icon: String = {"arcana":"scroll-text","abyss":"gem","south":"book-open","north":"footprints"}[c.id]
+	h.picture("icons/check.svg" if done else "insignia/"+icon+".svg",59,row+43,35,35).modulate = c.key
+	caption(L.t("每日挑战")+"  ·  "+str(symbols[c.id][int(L.english)]),98,row+14,271,91,25,c.ink)
+	var daily = h.flat("",34,row+14,335,91,h.hub.open_daily)
+	daily.accessibility_name = L.t("每日挑战")
+	caption(h.hub.goal(today.left(7)),379,row+18,260,82,21,c.key)
+	h.flat("",379,row+16,303,88,h.hub.open_daily).accessibility_name = L.t("挑战日历")
+	caption("›",639,row+16,42,84,34,c.key)
+	var tabs := row+133
+	for i in 6:
+		var active: bool = model.n==4+i
+		var x := 34+i*110
+		var dy := int(18*cos(i*PI*0.4)) if north else i*6 if sea else 0
+		var top := tabs+dy
+		var style: Color = c.key if active else c.card
+		if arc:
+			h.sheet(x+1,top+6,99,90,10,0,Color("a97559"))
+			h.sheet(x+2,top+1,98,90,9,0,Color("fff0ad"))
+		elif north: h.sheet(x+45,top+75,9,19,2,0,Color("8d6b3d"))
+		elif not sea: h.sheet(x,top,99,86,11,0,c.pop if active else c.edge)
+		var b := level_button(i,x+3,top+3,93,80,h.LEVELS[i+1],25)
+		paint(b,c.onkey if active else c.ink,style,40 if sea else 10 if not north else 18,c.pop if active and not sea else c.edge)
+		if not active and h.saved_for(i+4): h.sheet(x+44,top+66,11,9,4,0,c.pop)
+	var base := tabs+135
+	var depth := height-base-44
+	var side := mini(322,depth-52)
+	var right := sea or north
+	var bx := 672-side if right else 49
+	var tx := 36 if right else 96+side
+	var width := 586-side
+	var backing: Color = c.card if not arc else Color("49335b")
+	h.sheet(bx-11,base+depth/2-side/2-11,side+22,side+22,17,12,backing)
+	preview(bx,base+depth/2-side/2,side)
+	var text_y := base+depth/2-167
+	caption(grade+"   "+grid,tx,text_y,width,68,34,c.ink)
+	caption(timer if timer else h.hub.next_reward(),tx,text_y+66,width,59,21,c.key)
+	shuffle(tx+11,text_y+137,width-22,c.ink,c.peer)
+	start_button(tx,text_y+236,width,98,c.key,c.onkey,20 if arc else 42,31)

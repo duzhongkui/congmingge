@@ -60,7 +60,7 @@ func preview(k: String,ret: Callable,stars: int,kind: String,rate: float) -> voi
 	back = ret
 	scenario = kind
 	speed = rate
-	var id: String = h.daily_id() if kind in ["daily","month","year"] else ("9-5/40" if kind=="legend" else "6-4/63")
+	var id: String = h.daily_id() if kind in ["daily","month","year"] else ("9-5/40" if kind in ["legend","reward80"] else "6-4/63")
 	var m = h.preview_model(id)
 	m.state["values"] = m.answer.duplicate()
 	m.selected = m.state["values"].size()/2
@@ -80,6 +80,7 @@ func preview(k: String,ret: Callable,stars: int,kind: String,rate: float) -> voi
 		r.medals = h.growth.by_id.keys().slice(0,4)
 		r.award_count = 4
 	create(k,m,h.growth.p.effects and h.data.effects_strength>0)
+	if kind=="reward60" and (not h.growth.p.effects or h.data.effects_strength<=0) and h.data.sound: play_chime()
 
 func close_preview() -> void:
 	if back.is_valid(): back.call()
@@ -101,10 +102,19 @@ func headline(n: int) -> String:
 		"handheld": return L.say("挑战成功！","Stage clear!")
 		_: return L.say("这一页，完成了！","Page complete!")
 
+func effect(lv: int) -> bool:
+	if sample and scenario.begins_with("reward"): return scenario=="reward"+str(lv)
+	return h.growth.enabled(lv)
+
+func play_chime() -> void:
+	var pitch: float = Kit.META[theme_id][7]
+	h.sound_win.stream = h.tone([pitch,pitch*1.5,pitch*2.0],0.21,theme_id,true)
+	h.sound_win.play()
+
 func create(k: String,m,animated: bool) -> void:
 	if transition and transition.is_valid(): transition.kill()
 	theme_id = k
-	var dev_preview: bool = sample and (h.gallery.current!=k or (h.dev.active and h.dev.scene.begins_with("result/")))
+	var dev_preview: bool = sample and (scenario.begins_with("reward") or h.gallery.current!=k or (h.dev.active and h.dev.scene.begins_with("result/")))
 	previous = null
 	if animated and not sample and h.page=="play":
 		previous = h.panel
@@ -123,7 +133,10 @@ func create(k: String,m,animated: bool) -> void:
 	final_level = h.growth.level if not sample else (7 if r.before_xp+r.xp>=h.growth.required_xp(7) else 6)
 	prize = Prize.new(c,r)
 	prize.position.y = off
-	prize.more = h.growth.level>=15 and h.growth.p.get("confetti",false)
+	prize.more = effect(15)
+	prize.comet = effect(70)
+	prize.finale = effect(80) and m.n==9
+	prize.coronation = effect(100) and not r.has("month")
 	prize.special = final_level>r.before_level or r.first_size or r.new_independent or r.get("first_independent",false) or m.n>=8 or r.has("month")
 	prize.boost = h.data.effects_strength
 	h.panel.add_child(prize)
@@ -227,7 +240,10 @@ func create(k: String,m,animated: bool) -> void:
 		frame(DURATION,false)
 		if sound_once and h.data.sound and not sample:
 			h.music.dim = 0.88
-			h.sound_win.play()
+			if effect(60): play_chime()
+			else:
+				h.sound_win.stream = h.skin_tone(theme_id,2)
+				h.sound_win.play()
 
 func fit(label: Label) -> void:
 	var font: Font = label.get_theme_font("font")
@@ -252,6 +268,7 @@ func ceremony(off: int) -> void:
 		seal.size = Vector2.ONE*side
 		seal.pivot_offset = seal.size/2
 		seal.position = Vector2(360,239+off)-seal.pivot_offset if center else Vector2(57+(i/6)*400+i%3*70,167+off+(i%6/3)*78)
+		seal.set_meta("rest",seal.position)
 		h.panel.add_child(seal)
 		badges.append(seal)
 
@@ -274,9 +291,8 @@ func show_award(delta: int) -> void:
 	if items:
 		reward_index = posmod(reward_index+delta,items.size())
 		var medal: Dictionary = h.growth.by_id[items[reward_index]]
-		h.hub.emblem(h.panel,h.hub.categories.find(medal.category),int(medal.rarity),64,10,100)
-		reward_icon = h.panel.get_child(-1)
-		title = L.say("新成就 · ","New · ")+L.t(medal.name)+"   +%d EXP" % medal.xp
+		reward_icon = h.hub.medal(medal,64,10,100)
+		title = L.say("新成就 · ","New · ")+L.t(medal.name)+("   +%d EXP" % medal.xp if medal.xp else "")
 		desc = L.t(medal.description)
 		if items.size()>1:
 			h.label("%d / %d" % [reward_index+1,items.size()],17,50,22,571,90)
@@ -353,6 +369,10 @@ func frame(t: float,audible:=true) -> void:
 	for i in badges.size():
 		var badge := badges[i]
 		var start := 0.94+0.034*i
+		if i==12: start = 1.63
+		if badges.size()==13 and i!=12:
+			var merge := sin(PI*smoothstep(1.36,2.03,t))
+			badge.position = Vector2(badge.get_meta("rest")).lerp(scene_art.position+scene_art.size/2-badge.pivot_offset,merge)
 		var amount := smoothstep(start,start+0.31,t)
 		badge.modulate.a = amount
 		badge.rotation = (amount-1.0)*0.8
@@ -379,7 +399,9 @@ func frame(t: float,audible:=true) -> void:
 				if before<beat and t>=beat and [true,r.clean,r.independent][i]:
 					h.sound_win.stream = h.tone([Kit.META[theme_id][7]*[1.0,1.25,1.5][i]],0.22,theme_id)
 					h.sound_win.play()
-			if before<2.11 and t>=2.11 and r.stars==3:
+			if before<2.11 and t>=2.11 and effect(60):
+				play_chime()
+			elif before<2.11 and t>=2.11 and r.stars==3:
 				h.sound_win.stream = h.tone([Kit.META[theme_id][7]],0.57,theme_id,true)
 				h.sound_win.play()
 			if before<2.57 and t>=2.57 and (items or final_level>r.before_level): h.sound_note.play()

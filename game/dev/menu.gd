@@ -7,6 +7,8 @@ const PAGES := [
 var year := 0
 var month := 1
 const CASES := {
+	"rewards":["等级奖励验证","Test rewards"],
+	"journeys":["山河万里 · 最后一格","Two landscapes · last blank"],
 	"month/full":["解锁所选月","Full month"],"month/last":["所选月差一天","Last day"],
 	"month/year":["解锁全年","Full year"],"month/finale":["年度差一天","Year finale"],
 	"month/all":["全部成就","All badges"],"month/reset":["清空测试","Reset test"],
@@ -127,6 +129,7 @@ func pin(id: String) -> void:
 func quick() -> void:
 	cases(["first","compare"],0)
 	cases(["last","multiple"])
+	cases(["rewards","theme/all"])
 	cases(["lab","current"])
 	controls([L.say("继续上次测试","Resume last test"),title("new")],[h.dev.resume if h.dev.available() else null,h.dev.run.bind("new")])
 	if h.dev.meta.favorites:
@@ -145,7 +148,7 @@ func pages() -> void:
 	label(L.say("直达页面","Jump to page"))
 	cases(["home","guide","settings","gallery"])
 	cases(["play","pause","reset","badges"])
-	cases(["profile","daily","result/3"])
+	cases(["profile","daily","result/3","rewards"])
 	label(L.say("主题开放状态","Theme access"))
 	cases(["theme/default","theme/new","theme/some","theme/all"])
 	label(L.say("游戏统计 · 累计局数","Statistics · games played"))
@@ -175,6 +178,7 @@ func board() -> void:
 	cases(["board/empty","board/half","board/notes"])
 	cases(["board/line","board/cage","board/wrong"])
 	label(L.say("进入对局后点 DEV，可在同一盘面切换样式。","Tap DEV during play to switch styles on the same board."),90,23)
+	cases(["rewards","theme/all"])
 	cases(["lab","current"])
 	var enabled: bool = h.data.get("grace_ms",0)>0
 	controls([L.say("误触保护关","Grace off"),L.say("修正窗口 350ms","350 ms grace")],[grace.bind(false),grace.bind(true)],int(enabled))
@@ -196,6 +200,7 @@ func scores() -> void:
 	label(L.say("完整流程 · 手动填最后一格","Live flow · fill the last blank"))
 	cases(["last","replay","daily_last"],0)
 	cases(["level","badge","unlock"])
+	cases(["journeys","rewards"])
 	label(L.say("零失误和独立解题各得一星，错填后撤销仍计错。\n自动笔记、区域组合和前两级提示\n只影响无辅助资格。","No errors and independent play each add 1 star. Notes, combinations and early hints only affect aid-free eligibility. Undo keeps the error."),142,23)
 	label(L.say("仅预览 · 不验证实际发奖","Preview only · no awards"))
 	cases(["result/1","result/2","result/3"])
@@ -263,14 +268,29 @@ func device() -> void:
 	label(L.say("试听与循环","Sound & loop"))
 	controls([L.say("音乐","Music"),L.say("曲尾","Loop end"),L.say("恢复","Restore"),L.say("落笔","Note SFX")],[audition.bind(false),audition.bind(true),h.music.restore,h.sound_note.play])
 	cases(["surprise","result/3","settings"])
-	label(L.say("猫咪首页 · 预览时段","Catnap · local time preview"))
+	label(L.say("首页场景 · 选择主题与季节","Home · theme and season"))
+	var skins: Array = h.Kit.JOURNEYS
+	controls(skins.map(func(k): return h.Kit.title(k)),skins.map(func(k): return preview_skin.bind(k)),skins.find(h.skins.id))
+	var seasons := [0,4,7,10,1]
+	controls([L.say("系统","Auto"),L.say("春","Spring"),L.say("夏","Summer"),L.say("秋","Fall"),L.say("冬","Winter")],seasons.map(func(m): return preview_season.bind(m)),seasons.find(h.dev.season))
+	label(L.say("猫咪、江南、塞北 · 预览时段","Catnap and landscapes · time"))
 	var hours := [-1,6,9,14,18,22]
 	controls([L.say("系统","Auto"),"06h","09h","14h","18h","22h"],hours.map(func(t): return preview_hour.bind(t)),hours.find(h.dev.hour))
 
+func preview_skin(k: String) -> void:
+	if not h.dev.active: return
+	h.skins.owned[k] = true
+	h.skins.apply(k)
+	h.data.wallpaper = ""
+	h.dev.run("home")
+
+func preview_season(month_number: int) -> void:
+	h.dev.season = month_number
+	preview_skin(h.skins.id if h.skins.id in h.Kit.JOURNEYS else "south")
+
 func preview_hour(hour: int) -> void:
 	h.dev.hour = hour
-	h.skins.apply("cafe")
-	h.dev.run("home")
+	preview_skin(h.skins.id if h.skins.id in ["south","north"] else "cafe")
 
 func reports() -> void:
 	label(L.say("最近测试 · 状态与收藏","Recent tests · status and pins"))
