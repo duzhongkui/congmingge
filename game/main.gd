@@ -40,14 +40,15 @@ var lab = preload("res://hints/lab.gd").new(self)
 const DEFAULTS := {"games":{}, "wins":{}, "last":"", "dark":false, "clean":true,
 	"timer":true, "mode":1, "sound":true, "buzz":false, "days":{}, "completed":0,
 	"focus":false,"region":false,"note_scale":1.0,"line_scale":1.0,"peers":false,"appearance":0,
-	"music_volume":0.44,"sound_volume":0.75,"buzz_strength":0.6,"effects_strength":1.0,
-	"grace_ms":0,"favorites":{},"favorite_sources":{},"wallpaper":"","advance":false}
+	"show_target":true,"music_volume":0.40,"sound_volume":0.75,"buzz_strength":0.6,"effects_strength":1.0,
+	"grace_ms":0,"favorites":{},"favorite_sources":{},"wallpaper":"","advance":false,"link_notes":true}
 var data := DEFAULTS.duplicate(true)
 var dev = preload("res://dev/center.gd").new(self)
 var music = preload("res://music/player.gd").new()
 var preferences = preload("res://ui/preferences.gd").new(self)
 var victory = preload("res://ui/victory.gd").new(self)
 var safe_rect := Rect2()
+var resume_redraws := 0
 var grace_cell := -1
 var grace_until := 0
 var page := ""
@@ -127,10 +128,11 @@ func reload_profile(profile: Dictionary) -> void:
 	orbit_preview = false
 	data = DEFAULTS.duplicate(true)
 	data.merge(profile,true)
-	data.merge({"lang":"zh" if OS.get_locale_language()=="zh" else "en","music":data.sound,
+	data.merge({"lang":"zh" if OS.get_locale_language()=="zh" else "en","music":true,
 		"intro":not data.games.is_empty() or data.completed>0 or data.has("growth")})
 	if not dev.active:
 		data.grace_ms = 0
+		data.erase("debug_grid")
 		data.erase("debug_frame")
 		data.erase("debug_classic")
 	L.english = data.lang=="en"
@@ -158,7 +160,7 @@ func reload_profile(profile: Dictionary) -> void:
 	set_audio()
 
 func fit_panel() -> void:
-	if not panel or not is_inside_tree(): return
+	if not panel or not is_inside_tree() or size.x<=0 or size.y<=0: return
 	safe_rect = Rect2(Vector2.ZERO,size)
 	if OS.has_feature("mobile"):
 		var window := Vector2(DisplayServer.window_get_size())
@@ -184,6 +186,7 @@ func fit_panel() -> void:
 
 func _input(event: InputEvent) -> void:
 	if dev.active: dev.log_input(event)
+	if page=="hub" and hub and not dev.interacting(): hub.journal.gesture(event)
 	if event is InputEventMouseButton and event.pressed and page=="play" and model:
 		model.state.reading_done = true
 
@@ -202,7 +205,7 @@ func skin_tone(k: String, kind: int) -> AudioStreamWAV:
 	if k in ["forest","ink","night"]: notes = [root,root*1.5,root*2,root*2.25]
 	return tone([[root],[root*1.5],notes][kind],[0.10,0.074,0.145][kind],k)
 
-func tone(frequencies: Array, seconds: float, k: String) -> AudioStreamWAV:
+func tone(frequencies: Array, seconds: float, k: String, chord:=false) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
 	wav.mix_rate = 22050
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -222,6 +225,7 @@ func tone(frequencies: Array, seconds: float, k: String) -> AudioStreamWAV:
 				wave = wave*0.38+sin(phase*7+sin(j*j*0.51)*5)*0.18
 			elif k in ["wood","ink","forest"]: wave = (wave+sin(phase*2.7)*0.4)*exp(-4.0*j/count)
 			elif k in ["galaxy","gold","night"]: wave += 0.27*sin(phase*3.01)
+			if chord: wave = (wave+sin(phase*1.25)+sin(phase*1.5)+0.5*sin(phase*2))*0.46
 			samples.encode_s16((i*count+j)*2,int(wave*volume*8500))
 	wav.data = samples
 	return wav
@@ -268,14 +272,47 @@ func screen(name_: String, sample_id: String="") -> void:
 	panel = Control.new()
 	add_child(panel)
 	var height: float = dev.sim_height if dev.active and dev.sim_height else size.y
-	var compact := page in ["pause","delete","reset"]
+	var compact := page=="pause"
 	panel.size = Vector2(720,1200 if compact else clampf(height,1280,1558))
 	fit_panel()
 	RenderingServer.set_default_clear_color(colors.bg)
 	backdrop = SceneArt.new(colors,"home" if page=="peek" else page)
 	backdrop.focus = data.focus and name_=="play"
 	panel.add_child(backdrop)
+	if page in ["pause","delete","reset","clear_notes"]: sheet(-1000,-1000,2720,3600,0,0,Color("11172c",0.39))
 	dev.attach()
+
+# Preserve the screen underneath a modal without keeping it interactive.
+func modal_page(where: String) -> void:
+	var old := panel
+	panel = null
+	screen(where)
+	old.reparent(panel,false)
+	old.position = (panel.size-old.size)/2
+	old.scale = Vector2.ONE
+	old.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	old.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	old.name = "BehindSheet"
+	panel.move_child(old,1)
+	if old.has_node("DeveloperOverlay"): old.get_node("DeveloperOverlay").hide()
+	if old.has_node("BehindSheet"): old.get_node("BehindSheet").queue_free()
+
+func enter_sheet(node: Control,distance:=36) -> void:
+	if not growth.p.effects or data.effects_strength<=0 or preview: return
+	var motion := node.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	motion.tween_property(node,"position:y",node.position.y,0.19).from(node.position.y+distance)
+	motion.tween_property(node,"modulate:a",1.0,0.14).from(0.0)
+
+func confirmation(title: String,body: String,cancel: Callable,action: Callable,confirm: String) -> void:
+	var cover := sheet(43,355,634,490,32,16)
+	mascot(222,197,276,181)
+	label(title,396,88,36,66,588)
+	label(body,494,117,28,76,568)
+	btn("取消",77,692,273,cancel,92,true,29)
+	btn(confirm,370,692,273,action,92,false,28)
+	for child in panel.get_children().slice(cover.get_index()):
+		child.position.y += (panel_height()-1200)/2
+		enter_sheet(child,18)
 
 func label(text_: String,y: int,h:=72,fs:=32,x:=30,w:=660) -> Label:
 	var l := Label.new()
@@ -429,6 +466,10 @@ func flat(title: String,x: int,y: int,w: int,h: int,action: Callable,glyph:="",f
 	if glyph:
 		icon(b,glyph,px)
 		tint_icon(b,colors.ink)
+	elif title.is_empty():
+		# The artwork or dimmer beneath this hit area must stay visible on press.
+		for state in ["pressed","hover_pressed"]:
+			b.add_theme_stylebox_override(state,b.get_theme_stylebox("normal"))
 	return b
 
 func panel_height() -> int:
@@ -498,12 +539,6 @@ func switch_pref(k: String) -> void:
 	if volume and data[k] and data[volume]<=0:
 		data[volume] = DEFAULTS[volume]
 		set_audio()
-
-func home_sound() -> void:
-	switch_pref("sound")
-	if data.sound: sound_note.play()
-	persist()
-	landing("",preview_key)
 
 func preview_for(n: int) -> String:
 	var saved := saved_for(n)
@@ -613,10 +648,10 @@ func open_games() -> void:
 	ongoing(0)
 
 func ongoing(offset: int) -> void:
-	if page=="hub": games_back = hub.profile
-	if not games_back.is_valid(): games_back = home
+	if page=="hub" or not games_back.is_valid(): games_back = home
 	screen("ongoing")
-	heading("进行中的对局",games_back)
+	heading(L.say("我的题库","My puzzles"),games_back)
+	hub.library_header(1)
 	var ids: Array = data.games.keys()
 	ids.reverse()
 	ids.sort_custom(func(a,b): return data.games[a].get("recent",0)>data.games[b].get("recent",0))
@@ -626,12 +661,13 @@ func ongoing(offset: int) -> void:
 		label("没有进行中的对局",555)
 		menu("返回首页",758,home,true)
 		return
-	var depth := (panel_height()-(282 if ids.size()>5 else 172))/5
+	var depth := (panel_height()-(347 if ids.size()>5 else 237))/5
 	for i in mini(5,ids.size()-games_offset):
 		var id: String = ids[i+games_offset]
 		var m = preview_model(id)
-		var y := 118+i*depth
-		var card := btn("",39,y,642,start.bind(id),depth-12)
+		var y := 190+i*depth
+		sheet(39,y,642,depth-12,24,0,colors.card)
+		var card := flat("",39,y,530,depth-12,start.bind(id))
 		card.accessibility_name = description(id)
 		var tile := Board.new()
 		tile.model = m
@@ -653,8 +689,9 @@ func ongoing(offset: int) -> void:
 			var l := label([detail,line,date][j],y+(depth-12)/2-73+j*48,47,27 if j==0 else 24,251,335)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if j>0: l.add_theme_color_override("font_color",colors.soft)
-		if colors.id=="cafe": sheet(232,y,10,54,3,0,colors.pop)
-		if colors.id=="handheld": sheet(602,y+14,45,10,3,0,colors.key)
+		if data.favorites.has(growth.base(id)):
+			picture("icons/saved.svg",604,y+5,32,32).modulate = colors.key
+			card.accessibility_name += L.say(" 已收藏"," Saved")
 		flat("",579,y+(depth-12)/2-40,85,80,confirm_delete.bind(id),"cross").accessibility_name = L.t("删除残局")
 	if ids.size()<=5: return
 	btn("上一页",43,panel_height()-135,211,ongoing.bind(games_offset-5)).disabled = games_offset==0
@@ -662,13 +699,8 @@ func ongoing(offset: int) -> void:
 	btn("下一页",466,panel_height()-135,211,ongoing.bind(games_offset+5)).disabled = games_offset+5>=ids.size()
 
 func confirm_delete(id: String) -> void:
-	screen("delete")
-	sheet(43,334,634,465,46,24)
-	mascot(208,145,304,205)
-	label(description(id),366,91,36)
-	label("删除这局的填数、笔记和计时？无法撤销。",469,120,28,76,568)
-	btn("取消",87,630,260,ongoing.bind(games_offset),92,true)
-	btn("确认删除",374,630,260,delete_game.bind(id),92)
+	modal_page("delete")
+	confirmation(description(id),"删除这局的填数、笔记和计时？无法撤销。",ongoing.bind(games_offset),delete_game.bind(id),"确认删除")
 
 func delete_game(id: String) -> void:
 	data.games.erase(id)
@@ -814,32 +846,59 @@ func region_text() -> String:
 	if product: need = str(target/combined) if target%combined==0 else "%d/%d" % [target,combined]
 	return L.say("%s  ·  已填 %s  ·  剩 %d 格  ·  还需%s %s","%s  ·  %s  ·  %d left  ·  need %s %s") % [clue,text,left,op.strip_edges(),need]
 
+var target_label: Label
+var target_fade: Tween
+
+func target_text() -> String:
+	if model.fixed(model.selected):
+		return L.say("固定数字  %d","Given  %d") % model.state["values"][model.selected]
+	var clue: String = model.group[model.selected][0]
+	var op := clue.right(1)
+	var names := {"+":L.say("加法","Add"),"−":L.say("减法","Subtract"),"×":L.say("乘法","Multiply"),"÷":L.say("除法","Divide")}
+	return L.say("目标 %s     %s %s","Target %s     %s %s") % [clue.left(-1),op,names.get(op,"")]
+
+func update_target() -> void:
+	if not is_instance_valid(target_label): return
+	var next := target_text()
+	if target_label.text==next: return
+	if target_fade: target_fade.kill()
+	if target_label.text and growth.p.effects and data.effects_strength and not preview:
+		target_fade = target_label.create_tween()
+		target_fade.tween_property(target_label,"modulate:a",1.0,0.14).from(0.52)
+	target_label.text = next
+
 func game_header(where: String) -> int:
 	screen(where)
-	var top := SceneArt.board_top(panel.size.y)
+	var top := SceneArt.board_top(panel.size.y)-(40 if where=="hint" else 0)
 	var u := float(top)/176.0
-	var row := int(47*u)
+	var show: bool = where=="play" and data.show_target
+	target_label = null
+	var row := int(42*u) if show else int(47*u)
 	var close := leave if where=="play" else play
 	if where=="hint": close = close_hint
-	flat("",18,row-42,92,84,close,"left",25,42)
-	if not coach.reviewing: flat("",610,row-42,92,84,pause_game,"pause",25,40)
+	flat("",18,row-31,92,62,close,"left",25,42)
+	if not coach.reviewing: flat("",610,row-31,92,62,pause_game,"pause",25,40)
 	label(description(key),row-34,68,32 if key.count("/")==1 else 23,112,496)
 	var plain: bool = data.focus and where=="play"
 	var interactive: bool = where=="play" and not lab.active
-	var mid := int(105*u)
-	clock = label("",mid-29,58,24,175,370)
+	var mid := int(88*u) if show else int(105*u)
+	clock = label("",mid-23 if interactive else mid-29,58,24,175,370)
 	update_clock()
 	if interactive:
 		var focus_title := L.say("退出专注","Show UI") if plain else L.say("专注","Focus")
-		flat(focus_title,24,mid-34,146,68,toggle_focus,"focus",23,28)
+		flat(focus_title,24,mid-18,146,54,toggle_focus,"focus",23,28)
 		var saved: bool = data.favorites.has(growth.base(key))
 		var title := L.say("已收藏","Saved") if saved else L.say("收藏","Save")
-		if model.n!=3: flat(title,550,mid-34,146,68,bookmark,"saved" if saved else "bookmark",23,27)
-	if not plain:
+		if model.n!=3: flat(title,550,mid-18,146,54,bookmark,"saved" if saved else "bookmark",23,27)
+	if show:
+		target_label = label("",top-67,52,32,144,432)
+		target_label.add_theme_font_override("font",font_bold)
+		target_label.add_theme_color_override("font_color",colors.key)
+	elif not plain and where!="hint":
 		if colors.id=="sky": picture("art/bird.svg",360-23*u,top-16-37*u,46*u,38*u)
 		if colors.id=="cafe": mascot(474,top-64,119,55)
 		if colors.id=="orbit": mascot(517,top-72,67,67)
-	sheet(24,top-12,672,672,18,0 if plain else 9,Kit.board_colors(colors).card)
+	sheet(24,top-12,672,672,18,0 if plain else 9,Kit.board_colors(colors).card).name = "BoardMat"
 	board = Board.new()
 	board.model = model
 	if coach.reviewing:
@@ -855,7 +914,7 @@ func game_header(where: String) -> int:
 	board.position = Vector2(36,top)
 	board.size = Vector2.ONE*648
 	panel.add_child(board)
-	return top+665
+	return SceneArt.deck_top(panel.size.y)+6-(40 if where=="hint" else 0)
 
 func play() -> void:
 	if data.mode == 0: growth.assist(model.state,"即时纠错")
@@ -865,7 +924,7 @@ func play() -> void:
 	var y := base+int(33*u)
 	for i in 3:
 		var act: Callable = [fill_notes,combinations,check][i]
-		var tool := flat(["自动笔记","区域组合","检查"][i],22+i*226,y-40,224,80,act,["wand","grid","check"][i],25,31)
+		var tool := flat(["自动笔记","区域组合","检查"][i],22+i*226,y-36,224,72,act,["wand","grid","check"][i],25,31)
 		if data.focus: tool.modulate.a = 0.78
 		if i==0:
 			tool.button_down.connect(func(): note_down_at = Time.get_ticks_msec())
@@ -876,7 +935,7 @@ func play() -> void:
 	var actions := [history.bind(true),history.bind(false),input_digit.bind(0),toggle_pen,hint]
 	for i in 5:
 		var x := 26+i*134
-		var b := flat("",x,y-55,128,110,actions[i])
+		var b := flat("",x,y-49,128,101,actions[i])
 		b.accessibility_name = L.t(["撤销","重做","擦除","笔记","提示"][i])
 		var image := picture("icons/"+["undo","redo","erase","pen","bulb"][i]+".svg",x+43,y-44,42,42)
 		var text_ := label(["撤销","重做","擦除","笔记","提示"][i],y+3,47,26,x,128)
@@ -910,8 +969,9 @@ func play() -> void:
 	refresh()
 
 func bottom_card(base: int,title: String,glyph: String,back: Callable) -> int:
-	var y := base+21
-	sheet(24,y,672,panel.size.y-y-28,32,18)
+	var y := base-4
+	sheet(24,y,672,panel.size.y-y-22,28,10).name = "BottomCard"
+	if page!="hint": animate_card.call_deferred(panel)
 	picture("icons/"+glyph+".svg",57,y+27,38,38).modulate = colors.key
 	var header_width := 415 if page=="hint" and OS.is_debug_build() else 488
 	var fs := 30
@@ -923,13 +983,18 @@ func bottom_card(base: int,title: String,glyph: String,back: Callable) -> int:
 	elif colors.id=="handheld":
 		for j in 3: sheet(56+j*15,y-5,11,11,2,0,[colors.pop,colors.key,colors.digit][j])
 	header.add_theme_color_override("font_color",colors.key)
-	flat("",606,y+4,84,82,back,"cross")
+	flat("",600,y+3,84,76,back,"cross").accessibility_name = L.say("关闭","Close")
 	return y
 
-func reading(text_: String,y: int,height: int) -> void:
+func animate_card(parent: Control) -> void:
+	if parent!=panel or not is_instance_valid(parent) or not panel.has_node("BottomCard"): return
+	for node in panel.get_children().slice(panel.get_node("BottomCard").get_index()):
+		if node.name!="DeveloperOverlay": enter_sheet(node,26)
+
+func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 	var area := ScrollContainer.new()
 	area.position = Vector2(59,y)
-	area.size = Vector2(606,height)
+	area.size = Vector2(606+scroll_gap,height)
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	area.scroll_deadzone = 8
 	panel.add_child(area)
@@ -940,8 +1005,39 @@ func reading(text_: String,y: int,height: int) -> void:
 	body.add_theme_color_override("font_color",colors.ink)
 	body.add_theme_font_size_override("font_size",27)
 	body.add_theme_constant_override("line_spacing",6)
-	area.add_child(body)
-
+	body.size.x = 580
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if scroll_gap:
+		var inset := MarginContainer.new()
+		inset.mouse_filter = Control.MOUSE_FILTER_PASS
+		inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		inset.add_theme_constant_override("margin_right",scroll_gap)
+		area.add_child(inset)
+		inset.add_child(body)
+	else:
+		area.add_child(body)
+	if page=="hint":
+		# Expand only the reading region. The quiz and actions keep their anchors.
+		var needed := ceili(body.get_minimum_size().y)+10
+		var grow := clampi(needed-height,0,104)
+		if grow:
+			var mat: Panel = panel.get_node("BoardMat")
+			mat.size -= Vector2.ONE*grow
+			mat.position.x += grow/2.0
+			board.position.x += grow/2.0
+			board.scale = Vector2.ONE*(648-grow)/648.0
+			var card: Panel = panel.get_node("BottomCard")
+			card.size.y += grow
+			for node in panel.get_children().slice(card.get_index(),area.get_index()):
+				if node.position.y<y: node.position.y -= grow
+			area.position.y -= grow
+			area.size.y += grow
+		if needed>area.size.y:
+			area.size.x = 573
+			var arrow := picture("icons/down.svg",636,area.position.y+area.size.y-34,26,26)
+			arrow.modulate = colors.key
+			var scroll := area.get_v_scroll_bar()
+			scroll.value_changed.connect(func(value): arrow.visible = value+scroll.page<scroll.max_value-1)
 
 var held := 0
 var held_at := 0
@@ -981,12 +1077,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		gallery.back()
 		return
 	if code==KEY_ESCAPE and page=="result_info":
-		results()
+		back_from_result()
 		return
 	if page=="lab" and code==KEY_ESCAPE: lab.exit()
 	elif page=="lab_menu" and code==KEY_ESCAPE: lab.list_cases()
 	elif page=="report" and code==KEY_ESCAPE: coach.back_to_step()
+	elif page=="reset" and code==KEY_ESCAPE: pause_game()
 	elif page=="hint" and code==KEY_ESCAPE: close_hint()
+	elif page=="clear_notes" and code==KEY_ESCAPE: note_menu()
 	elif page in ["pause","notes","combinations"] and code==KEY_ESCAPE: play()
 	elif page=="play":
 		if code>=KEY_1 and code<KEY_1+model.n: input_digit(code-KEY_0)
@@ -1007,6 +1105,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			refresh()
 
 func refresh(msg: String="") -> void:
+	update_target()
 	undo.disabled = model.state.past.is_empty()
 	redo.disabled = model.state.future.is_empty()
 	for b in [undo,redo,pen]:
@@ -1025,7 +1124,7 @@ func refresh(msg: String="") -> void:
 			latch.set_border_width_all(5)
 			latch.border_color = colors.pop
 		digit.get_meta("padlock").visible = locked==i+1
-		if not active and model.pencil and model.state.notes[model.selected] & (2 << i):
+		if not active and model.pencil and model.visible_notes(model.selected,data.link_notes) & (2 << i):
 			var box := Kit.box(colors.peer,colors.radius,colors.key,4)
 			digit.add_theme_stylebox_override("normal",box)
 			digit.add_theme_stylebox_override("hover",box)
@@ -1089,6 +1188,9 @@ func input_digit(d: int) -> void:
 	if model.pencil and d and model.state["values"][model.selected]:
 		refresh(L.t("请先擦除数字，再做笔记"))
 		return
+	if d and model.pencil and data.link_notes and not (model.filtered.get(model.selected,-1) & (1<<d)):
+		refresh(L.say("该候选数已被组合排除，可在区域组合中恢复。","Restore the crossed-out combination to use this note."))
+		return
 	if d and model.pencil:
 		model.state.pencil_used = true
 		growth.event("note",model.state)
@@ -1114,11 +1216,7 @@ func input_digit(d: int) -> void:
 		if model.pencil or d==0: sound_note.play()
 		else: player.play()
 	if d and data.advance and not model.pencil and not locked:
-		for offset in range(1,model.n*model.n):
-			var j: int = (model.selected+offset)%(model.n*model.n)
-			if not model.state["values"][j]:
-				model.selected = j
-				break
+		model.selected = model.next_blank()
 	vibrate(30)
 	changed()
 
@@ -1140,12 +1238,18 @@ var note_down_at := -1
 
 func note_menu() -> void:
 	var y := bottom_card(game_header("notes"),"笔记管理","wand",play)
-	var ask: bool = model.state.notes[model.selected]!=0
+	var ask: bool = model.visible_notes(model.selected,data.link_notes)!=0
 	var unit := (int(panel.size.y)-y-121)/(4 if ask else 3)
 	if ask: btn("询问候选数",58,y+82+3*unit,604,coach.inspect_note,unit-10,false,25)
 	for i in 3:
-		var action := fill_notes if not i else delete_notes.bind(i==2)
+		var action := fill_notes if not i else ask_clear.bind(i==2)
 		btn(["重新生成自动笔记","清空自动笔记","清空全部笔记"][i],58,y+82+i*unit,604,action,unit-10,i==0,27)
+
+func ask_clear(all_notes: bool) -> void:
+	modal_page("clear_notes")
+	confirmation("清空全部笔记" if all_notes else "清空自动笔记",
+		L.say("将移除全部手写和自动笔记，可撤销。","Remove all notes? You can undo this.") if all_notes else L.say("手写笔记将保留，本次清理可撤销。","Keep handwritten notes and remove automatic ones? You can undo this."),
+		note_menu,delete_notes.bind(all_notes),L.say("确认清空","Clear"))
 
 func delete_notes(all_notes: bool) -> void:
 	model.clear_notes(all_notes)
@@ -1167,29 +1271,27 @@ func combinations() -> void:
 	growth.event("combo",model.state)
 	persist()
 	var cage: Array = model.group[model.selected]
-	var rows := []
-	model.enumerate_cage(cage,model.state["values"].duplicate(),0,rows)
-	var unique := PackedStringArray()
-	for row in rows:
-		row.sort()
-		var digits := ", ".join(row.map(func(d): return str(d)))
-		if not unique.has(digits): unique.append(digits)
+	var unique: Array = model.combinations_for(model.selected).keys()
 	var base := game_header("combinations")
 	var y := bottom_card(base,L.t("区域 %s   ·   %d 种组合") % [cage[0],unique.size()],"grid",play)
 	if unique.is_empty():
 		reading(L.t("没有可行组合，请检查已填数字。"),y+103,int(panel.size.y)-y-161)
 		return
-	label("点组合可划掉，再点恢复",y+73,53,23)
+	var group_id: int = cage[1][0]
+	var info := label("",y+79,53,22,46,433)
+	info.name = "ComboInfo"
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var restore := flat(L.say("恢复全部","Restore all"),487,y+77,183,57,mark_combo.bind(group_id,""),"",23)
+	restore.name = "ComboRestore"
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(43,y+133)
-	sc.size = Vector2(634,panel_height()-y-183)
+	sc.position = Vector2(48,y+144)
+	sc.size = Vector2(624,panel_height()-y-195)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(sc)
 	var content := Control.new()
 	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	content.custom_minimum_size = Vector2(612,ceil(unique.size()/3.0)*81)
 	sc.add_child(content)
-	var group_id: int = cage[1][0]
 	for j in unique.size():
 		var b := btn(unique[j],6+j%3*202,j/3*81,193,mark_combo.bind(group_id,unique[j]),70,false,26)
 		b.set_meta("combination",unique[j])
@@ -1202,19 +1304,31 @@ func combinations() -> void:
 		strike.color = colors.error
 		b.add_child(strike)
 		b.set_meta("strike",strike)
-		paint_combo(b,unique[j] in model.state.strikes.get(group_id,[]))
+	update_combos(group_id)
+
+func update_combos(i: int) -> void:
+	var marks: Array = model.state.strikes.get(i,[])
+	var left := 0
+	for b in panel.find_children("*","Button",true,false):
+		if not b.has_meta("combination"): continue
+		var marked: bool = b.get_meta("combination") in marks
+		paint_combo(b,marked)
+		if not marked: left += 1
+	var info := panel.get_node("ComboInfo") as Label
+	info.text = L.say("已全部划掉，请检查排除结果","All crossed out. Check your choices.") if not left else L.t("点组合可划掉，再点恢复")
+	info.add_theme_color_override("font_color",colors.soft if left else colors.error)
+	panel.get_node("ComboRestore").disabled = marks.is_empty()
 
 func paint_combo(b: Button, crossed: bool) -> void:
 	b.modulate.a = 0.58 if crossed else 1.0
 	b.get_meta("strike").visible = crossed
 
 func mark_combo(i: int,text: String) -> void:
-	var marks: Array = model.state.strikes.get(i,[])
-	if text in marks: marks.erase(text)
-	else: marks.append(text)
-	model.state.strikes[i] = marks
-	for b in panel.find_children("*","Button",true,false):
-		if b.get_meta("combination","")==text: paint_combo(b,text in marks)
+	var before := {}
+	for cell in model.group[i][1]: before[cell] = model.visible_notes(cell,data.link_notes)
+	model.strike(i,text)
+	update_combos(i)
+	board.animate_notes(before,growth.p.effects and data.effects_strength>0)
 	persist()
 
 func hint() -> void:
@@ -1269,6 +1383,12 @@ func changed() -> void:
 	refresh(L.t("还未解开，请检查数字。") if not model.state["values"].has(0) else "")
 
 func _process(delta: float) -> void:
+	# Android can resume before its surface is ready. In low-power mode request
+	# fresh frames even on static screens such as the pause menu.
+	if resume_redraws>0 and size.x>0 and size.y>0:
+		fit_panel()
+		panel.queue_redraw()
+		resume_redraws -= 1
 	if note_down_at>=0 and page=="play" and Time.get_ticks_msec()-note_down_at>=480:
 		note_menu()
 	if held and page=="play" and Time.get_ticks_msec()-held_at>=420:
@@ -1306,7 +1426,7 @@ func pause_game() -> void:
 		return
 	persist()
 	screen("pause")
-	sheet(43,244,634,845,46,24)
+	sheet(43,244,634,845,32,16)
 	mascot(190,55,340,218)
 	label("已暂停",284,90,51)
 	label(description(key),390,62,29)
@@ -1320,12 +1440,7 @@ func pause_game() -> void:
 
 func confirm_reset() -> void:
 	screen("reset")
-	sheet(43,334,634,465,46,24)
-	mascot(208,145,304,205)
-	label("重开",366,91,41)
-	label("清空本局的数字与笔记并重置计时？",474,120,29,76,568)
-	btn("取消",87,630,260,pause_game,92,true)
-	btn("确认重开",374,630,260,reset,92)
+	confirmation("重开","清空本局的数字与笔记并重置计时？",pause_game,reset,"确认重开")
 
 func reset() -> void:
 	data.games.erase(key)
@@ -1355,6 +1470,10 @@ func win() -> void:
 
 func results(first:=false) -> void:
 	victory.show_result(first)
+
+func back_from_result() -> void:
+	if panel.get_meta("back_to_details",false): victory.details()
+	else: results()
 
 func preview_finish(theme_id: String,back: Callable,stars:=3,scenario:="",speed:=1.0) -> void:
 	victory.preview(theme_id,back,stars,scenario,speed)
@@ -1391,11 +1510,13 @@ func _notification(what: int) -> void:
 	if preview: return
 	if what in [NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_APPLICATION_FOCUS_IN]:
 		music.suspend(false)
-		fit_panel.call_deferred()
+		resume_redraws = 3
 		if data.appearance==2:
 			if page=="home": home()
 			elif page=="pause": pause_game()
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_CLOSE_REQUEST]:
+		held = 0
+		note_down_at = -1
 		music.suspend(true)
 		for channel in [player,sound_note,sound_win]: channel.stop()
 		if page in ["play","combinations","hint","notes"]:
@@ -1412,9 +1533,10 @@ func _notification(what: int) -> void:
 			"hub": hub_back.call()
 			"home": get_tree().quit()
 			"preview_end": victory.close_preview()
-			"result_info": results()
+			"result_info": back_from_result()
 			"play": leave()
 			"reset": pause_game()
+			"clear_notes": note_menu()
 			"stats": hub.profile()
 			"ongoing": games_back.call()
 			"delete": ongoing(games_offset)

@@ -70,7 +70,7 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 			"title":"","pins":[],"theme":0,"font":0,
 			"effects":true,"last":"","seconds":0.0,"history":[],"tasks":[],"bonus":false,"repeat":0}
 	p = data.growth
-	p.merge({"calendar_awards":{},"day_stars":{},"first_sizes":{},"independent_size":0,
+	p.merge({"unread":{},"calendar_awards":{},"day_stars":{},"first_sizes":{},"independent_size":0,
 		"first_independent":{},"regular_stars":{},"weeks":{},"frame":true,"confetti":true})
 	data.merge({"favorites":{},"wallpaper":""})
 	p.erase("layout")
@@ -205,6 +205,7 @@ func evaluate() -> void:
 		if a.metric == "badges": p.stats.badges = active_earned()
 		if p.stats.get(a.metric,0) < a.target: continue
 		p.earned[a.id] = today
+		p.unread[a.id] = true
 		p.xp += int(a.xp)
 		notices.append(L.t(a.name)+" +"+str(int(a.xp)))
 		if p.pins.size() < 3: p.pins.append(a.id)
@@ -399,14 +400,21 @@ func settle(key: String, s: Dictionary, date: String) -> Dictionary:
 			if t.kind == "level": flags.level = diff == t.arg
 		task_rewards(flags)
 	var after_tasks: int = p.xp
+	var before_badges: int = p.earned.size()
 	evaluate()
+	var medals: Array = s.get("badges_in_play",[]).duplicate()
+	medals.append_array(p.earned.keys().slice(before_badges))
 	var result := {"key":key,"day":today,"stars":stars,"time":s.time,"xp":p.xp-previous,"record":s.time<best,
+		"previous_best":best if is_finite(best) else -1.0,
 		"before_level":before_level,"before_xp":previous,"play_xp":xp,"task_xp":after_tasks-after_play,
 		"badge_xp":p.xp-after_tasks+paid_early,"first_size":first_size,"new_independent":new_independent,
 		"first_independent":first_independent,"first_perfect":first_perfect,"first_daily":first_daily,
-		"daily_count":p.months.get(day.left(7),0),
+		"daily_count":p.months.get(day.left(7),0),"medals":medals,
 		"weekly_count":report.count,"replay":not fresh and not first_daily,
 		"clean":clean,"independent":independent,"reasons":star_reasons(s),"errors":s.errors,"hints":s.get("hints",0),"depth":s.get("depth",0),"inputs":s.get("inputs",0)}
+	if first_daily and p.calendar_awards.has(day.left(7)):
+		result.month = day.left(7)
+		if p.calendar_awards.has(day.left(4)): result.year = day.left(4)
 	p.history.push_front(result)
 	if p.history.size()>50: p.history.pop_back()
 	return result

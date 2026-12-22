@@ -12,14 +12,12 @@ func run() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	ui.data.sound = false
+	ui.data.music = false
 	ui.data.intro = true
 	root.add_child(ui)
 	await process_frame
 	hub = ui.hub
-	hub.profile()
-	await process_frame
-	hub.levels()
-	hub.rules()
+	await list_interactions()
 	hub.wardrobe()
 	hub.tasks()
 	hub.history()
@@ -34,13 +32,59 @@ func run() -> void:
 		hub.detail(a,false)
 		hub.p.earned[a.id]="2026-01-01"
 		hub.detail(a,false)
-	for i in 10:
+	for i in 3:
+		hub.select_section(i)
+		assert(ui.data.honors_layout==i)
 		hub.select_tab(i)
 		await process_frame
 	ui.guide()
 	await process_frame
 	print("PASS hub")
 	quit()
+
+func list_interactions() -> void:
+	for show in [hub.profile,hub.achievements,hub.levels]:
+		show.call()
+		await process_frame
+		await process_frame
+		var area: ScrollContainer = ui.panel.find_children("*","ScrollContainer",true,false)[0]
+		var hit: Button
+		for button in area.find_children("*","Button",true,false):
+			assert(button.mouse_filter==Control.MOUSE_FILTER_PASS)
+			if button.text or button.icon: continue
+			for mode in ["pressed","hover_pressed"]:
+				assert(button.get_theme_stylebox(mode).bg_color.a==0)
+			if not hit: hit = button
+		assert(hit and area.get_global_rect().has_point(hit.get_global_rect().get_center()))
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		wheel.pressed = true
+		wheel.position = hit.get_global_rect().get_center()
+		wheel.global_position = wheel.position
+		root.push_input(wheel,true)
+		assert(area.scroll_vertical>0)
+		wheel.pressed = false
+		root.push_input(wheel,true)
+	for english in [true,false]:
+		L.english = english
+		await process_frame
+		await process_frame
+		var source: ScrollContainer = ui.panel.find_children("*","ScrollContainer",true,false)[0]
+		source.scroll_vertical = 250
+		ui.panel.get_child(-1).pressed.emit()
+		await process_frame
+		await process_frame
+		var area: ScrollContainer = ui.panel.get_child(-1)
+		var body: Label = area.find_children("*","Label",true,false)[0]
+		var bar := area.get_v_scroll_bar()
+		assert(area.position.y+area.size.y==ui.panel_height()-46)
+		if bar.visible:
+			assert(bar.get_global_rect().position.x-body.get_global_rect().end.x>=16*ui.panel.scale.x)
+		ui.hub_back.call()
+		assert(ui.hub_back==hub.profile)
+		await process_frame
+		await process_frame
+		assert(ui.panel.find_children("*","ScrollContainer",true,false)[0].scroll_vertical==250)
 
 func calendar() -> void:
 	ui.home()
@@ -49,6 +93,11 @@ func calendar() -> void:
 	var today: String = ui.today()
 	hub.day_detail(today)
 	assert(ui.page=="hub" and ui.preview_key==prior)
+	var cover = ui.panel.get_node("DailySheet")
+	assert(cover.position==Vector2.ZERO and cover.size==ui.panel.size)
+	var outside: Button = cover.find_children("*","Button",false,false)[0]
+	assert(outside.get_theme_stylebox("pressed").bg_color.a==0)
+	assert(outside.get_theme_stylebox("hover_pressed").bg_color.a==0)
 	ui.hub_back.call()
 	await process_frame
 	assert(ui.page=="home" and ui.preview_key==prior)
@@ -81,6 +130,15 @@ func calendar() -> void:
 	hub.toggle_bookmark(key,1,hub.profile)
 	assert(ui.data.favorites[id]==[1] and hub.favorite_id(id)==key)
 	hub.favorites(1)
+	assert(ui.panel.find_children("*","ScrollContainer",true,false).size()==1)
+	hub.filter_size(9 if int(id[0])!=9 else 4,false)
+	assert(ui.panel.find_children("*","ScrollContainer",true,false).is_empty())
+	hub.open_library()
+	assert(hub.library_size==0 and hub.tag==-1)
+	hub.solved()
+	hub.sort_time(true)
+	assert(hub.oldest)
+	hub.open_library()
 	hub.toggle_bookmark(key,1,hub.profile)
 	assert(not ui.data.favorites.has(id) and ui.data.games==before)
 	var result: Dictionary = ui.growth.settle(key,ui.data.games[key],today)
@@ -98,9 +156,29 @@ func calendar() -> void:
 	ui.growth.unlock_calendar(month,false)
 	hub.cups(int(month.left(4)))
 	hub.journal.collection(month,hub.cups)
-	hub.wallpaper(month,ui.home)
-	assert(ui.data.wallpaper==month)
-	hub.wallpaper("",ui.home)
+	hub.wallpaper(month)
+	assert(ui.data.wallpaper==month and ui.page=="home")
+	var undo: Button = ui.panel.get_child(-1)
+	undo.pressed.emit()
+	assert(ui.data.wallpaper=="")
+	var year := month.left(4)
+	hub.wallpaper(year)
+	assert(ui.data.wallpaper=="")
+	var old: Dictionary = hub.p.calendar_awards.duplicate()
+	for i in 12: ui.growth.unlock_calendar("%s-%02d" % [year,i+1],false)
+	assert(hub.p.calendar_awards.has(year))
+	for skin in ["orbit","cafe","handheld","sky","paper"]:
+		ui.skins.apply(skin)
+		hub.backgrounds(ui.home,int(year))
+		await process_frame
+		hub.preview_backdrop(year,ui.home)
+		assert(ui.page=="hub" and ui.data.wallpaper=="")
+		ui.hub_back.call()
+		assert(ui.page=="home")
+	hub.wallpaper(year)
+	assert(ui.data.wallpaper==year)
+	hub.wallpaper("")
+	hub.p.calendar_awards = old
 	assert(ui.data.wallpaper=="")
 	for skin in ["cafe","orbit","handheld"]:
 		ui.skins.apply(skin)

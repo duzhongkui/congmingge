@@ -26,6 +26,7 @@ func run():
 		ui.data.lang = "en" if tall else "zh"
 		ui.data.intro = true
 		ui.data.sound = false
+		ui.data.music = false
 		view.add_child(ui)
 		OS.low_processor_usage_mode = false
 		ui.skins.apply(theme)
@@ -71,7 +72,7 @@ func run():
 			ui.input_digit(ui.model.answer[i])
 		if animate:
 			ui.victory.transition.pause()
-			for frame in range(37):
+			for frame in range(61):
 				ui.victory.frame(frame/20.0,false)
 				await snap("transition%02d" % frame)
 			ui.victory.skip()

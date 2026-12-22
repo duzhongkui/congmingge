@@ -12,6 +12,57 @@ var positions := {}
 var details: Array = []
 var art: Control
 var info: Button
+var calendar_panel: Control
+var sheet_motion: Tween
+var touch_at := Vector2.INF
+
+func gesture(event: InputEvent) -> void:
+	if not is_instance_valid(calendar_panel) or h.panel!=calendar_panel or h.page!="hub": return
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	var pos: Vector2 = h.panel.get_global_transform().affine_inverse()*event.position
+	if event.pressed:
+		touch_at = pos if pos.y>90 and pos.y<h.panel_height()-309 else Vector2.INF
+	elif touch_at.is_finite():
+		var diff := pos-touch_at
+		touch_at = Vector2.INF
+		if absf(diff.x)<92 or absf(diff.x)<absf(diff.y)*1.5: return
+		var first := selected.left(7)+"-01"
+		var month: String = g.shift(first,-1 if diff.x>0 else g.month_size(selected.left(7))).left(7)
+		h.get_viewport().set_input_as_handled()
+		if month>="1970-01" and month<=g.today.left(7): open(month)
+
+func arrow(x: int,y: int,next: bool,action: Callable,title: String) -> void:
+	var text := L.t(title)
+	h.sheet(x,y+8,112,56,28,0,h.colors.peer)
+	var b = h.flat("",x,y,112,72,action)
+	b.accessibility_name = text
+	h.label(text,y,72,21,x+(4 if next else 22),86)
+	var point := Vector2(x+(91 if next else 21),y+36)
+	var color: Color = h.colors.ink
+	b.draw.connect(func():
+		var at := point-Vector2(x,y)
+		var dir := 1 if next else -1
+		b.draw_colored_polygon(PackedVector2Array([at+Vector2(7*dir,0),at+Vector2(-5*dir,-9),at+Vector2(-5*dir,9)]),color)
+	)
+
+func choose(year: int) -> void:
+	h.hub.page(L.say("选择月份","Select month"),show_day.bind(selected))
+	var now := int(g.today.left(4))
+	h.label(str(year),161,82,43)
+	if year>1970: arrow(50,165,false,choose.bind(year-1),L.say("上年","Prev"))
+	if year<now: arrow(558,165,true,choose.bind(year+1),L.say("下年","Next"))
+	for i in 12:
+		var month := "%04d-%02d" % [year,i+1]
+		if month>g.today.left(7): break
+		var x := 45+i%3*214
+		var y := 284+i/3*185
+		var title := L.say("%d 月","%d") % (i+1)
+		var b = h.btn("",x,y,198,open.bind(month),159,month==selected.left(7))
+		b.accessibility_name = month
+		var color: Color = h.colors.onkey if month==selected.left(7) else h.colors.ink
+		h.label(title,y+16,61,32,x,198).add_theme_color_override("font_color",color)
+		h.label("%d / %d" % [p.months.get(month,0),g.month_size(month)],y+80,53,24,x,198).add_theme_color_override("font_color",color)
+	h.menu(L.say("回到今天","Today"),h.panel_height()-160,open,true)
 
 func _init(host) -> void:
 	h = host
@@ -36,7 +87,17 @@ func open(month: String="") -> void:
 func show_day(date: String) -> void:
 	selected = date
 	var prior_home: Callable = h.landing.bind("",h.preview_key) if h.preview_key and h.preview_key[0]==str(h.data.home_size) else h.home
-	h.hub.page("挑战日历",prior_home if h.hub.from_home else h.hub.profile)
+	h.screen("hub")
+	h.hub_back = prior_home if h.hub.from_home else h.hub.profile
+	var back = h.flat("",22,4,137,80,h.hub_back)
+	back.accessibility_name = L.t("返回")
+	h.label("返回",4,80,25,72,84)
+	var ink: Color = h.colors.ink
+	back.draw.connect(func():
+		back.draw_line(Vector2(12,40),Vector2(45,40),ink,3,true)
+		back.draw_polyline(PackedVector2Array([Vector2(26,26),Vector2(12,40),Vector2(26,54)]),ink,3,true)
+	)
+	h.label("挑战日历",0,88,37,180,360)
 	var month := date.left(7)
 	var first := month+"-01"
 	var total: int = g.month_size(month)
@@ -47,13 +108,21 @@ func show_day(date: String) -> void:
 	var art_height := grid_top-288
 	var prior: String = g.shift(first,-1).left(7)
 	var later: String = g.shift(first,total).left(7)
-	h.flat("上月",32,90,132,72,open.bind(prior),"",24).disabled = month=="1970-01"
-	h.label(month+"   ·   "+Art.title(month),90,72,27,164,392)
-	h.flat("下月",556,90,132,72,open.bind(later),"",24).disabled = month>=g.today.left(7)
+	calendar_panel = h.panel
+	touch_at = Vector2.INF
+	var history: bool = month<g.today.left(7)
+	h.flat("每日任务",524,6,165,75,h.hub.tasks.bind(show_day.bind(date)),"",24)
+	if history: h.flat(L.say("今天","Today"),162,6,96,75,open,"",23).add_theme_color_override("font_color",h.colors.key)
+	if month>"1970-01": arrow(36,90,false,open.bind(prior),"上月")
+	var title := month if L.english else "%s年%d月" % [month.left(4),int(month.right(2))]
+	h.flat(title,156,90,408,72,choose.bind(int(month.left(4))),"down",30,25)
+	if history: arrow(572,90,true,open.bind(later),"下月")
 	art = h.hub.month_art(month,36,164,648,art_height)
-	h.flat("",36,164,648,art_height,open_selected).accessibility_name = Art.title(month)
+	h.flat("",36,164,648,art_height,open_selected).accessibility_name = Art.title(month,h.colors.id)
 	var count: int = p.months.get(month,0)
-	info = h.flat(summary(month),30,grid_top-124,660,72,open_selected,"trophy",24)
+	h.flat(L.say("我的背景","Backdrops"),524,grid_top-124,166,72,h.hub.backgrounds.bind(show_day.bind(date),int(month.left(4))),"",23).add_theme_color_override("font_color",h.colors.key)
+	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"trophy",22)
+	h.sheet(521,grid_top-103,2,30,1,0,h.colors.edge)
 	h.sheet(33,grid_top-51,654,rows*depth+54,21,0,h.colors.card)
 	for i in 7:
 		h.label(L.t("一二三四五六日")[i],grid_top-50,50,23,38+i*92,92).add_theme_color_override("font_color",h.colors.soft)
@@ -139,29 +208,50 @@ func detail(date: String,top: int) -> void:
 
 func sheet(date: String) -> void:
 	g.roll(h.today())
-	if date>g.today: return
+	if date>g.today or h.panel.has_node("DailySheet"): return
 	h.page = "hub"
-	var start: int = h.panel.get_child_count()
 	var cover := Control.new()
+	cover.name = "DailySheet"
 	cover.size = h.panel.size
 	h.panel.add_child(cover)
-	var close := close_sheet.bind(cover)
+	var surface := Control.new()
+	surface.size = cover.size
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shade: Panel = h.sheet(-900,-900,2520,3500,0,0,Color("091a28",0.47))
+	shade.reparent(cover,false)
+	var close := close_sheet.bind(cover,shade,surface)
 	h.hub_back = close
-	h.sheet(0,0,720,h.panel_height(),0,0,Color("091a28",0.47))
 	var top: int = h.panel_height()-508
-	h.flat("",0,0,720,top,close).accessibility_name = L.say("收起","Dismiss")
+	var dismiss: Button = h.flat("",0,0,720,top,close)
+	dismiss.accessibility_name = L.say("收起","Dismiss")
+	dismiss.reparent(cover,false)
+	cover.add_child(surface)
+	var start: int = h.panel.get_child_count()
 	h.sheet(12,top,696,552,42,0,h.colors.bg)
 	h.sheet(315,top+17,90,7,3,0,h.colors.edge)
 	h.label("每日挑战",top+33,74,35)
-	h.flat("",603,top+27,87,82,close,"cross").accessibility_name = L.say("收起","Dismiss")
+	h.flat("",603,top+27,87,70,close,"cross").accessibility_name = L.say("收起","Dismiss")
 	h.flat(summary(date.left(7)),34,top+100,652,81,show_day.bind(date),"trophy",25)
 	detail(date,top+200)
-	for child in h.panel.get_children().slice(start+1): child.reparent(cover,false)
+	for child in h.panel.get_children().slice(start): child.reparent(surface,false)
+	# Keep the input shield and the scrim fixed over the whole home screen.
 	if p.effects and h.data.effects_strength>0 and not h.preview:
-		cover.position.y = 70
-		cover.create_tween().tween_property(cover,"position:y",0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		sheet_motion = cover.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		sheet_motion.tween_property(shade,"modulate:a",1.0,0.16).from(0.0)
+		sheet_motion.tween_property(surface,"position:y",0.0,0.19).from(72.0)
+		sheet_motion.tween_property(surface,"modulate:a",1.0,0.13).from(0.0)
 
-func close_sheet(cover: Control) -> void:
+func close_sheet(cover: Control,shade: Panel,surface: Control) -> void:
+	if not is_instance_valid(cover) or cover.is_queued_for_deletion(): return
+	if surface.mouse_behavior_recursive==Control.MOUSE_BEHAVIOR_DISABLED: return
+	if p.effects and h.data.effects_strength>0 and not h.preview:
+		surface.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		if sheet_motion and sheet_motion.is_valid(): sheet_motion.kill()
+		sheet_motion = cover.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		sheet_motion.tween_property(shade,"modulate:a",0.0,0.14)
+		sheet_motion.tween_property(surface,"position:y",72.0,0.14)
+		sheet_motion.tween_property(surface,"modulate:a",0.0,0.14)
+		await sheet_motion.finished
 	cover.queue_free()
 	h.page = "home"
 
@@ -181,9 +271,7 @@ func after_daily(id: String) -> void:
 	var done_text := summary(month)
 	if milestone:
 		done_text = L.say("第 %d 天  ·  获得%s！","Day %d  ·  %s earned!") % [count,L.t(h.hub.TROPHIES[milestone])]
-	var previous: Dictionary = h.data.days.duplicate()
-	previous.erase(date)
-	var before := Art.new(month,h.colors.id,previous,count-1,false,h.colors.dark)
+	var before := Art.new(month,h.colors.id,count-1,false,h.colors.dark)
 	before.position = art.position
 	before.size = art.size
 	h.panel.add_child(before)
@@ -224,7 +312,7 @@ func finish_stamp(caption: String,before: Control,moving: Control,overlay: Butto
 	overlay.queue_free()
 
 func collection(month: String, back: Callable) -> void:
-	h.hub.page(Art.title(month),back)
+	h.hub.page(Art.title(month,h.colors.id),back)
 	var total: int = g.month_size(month)
 	var count: int = p.months.get(month,0)
 	var index := int(month.right(2))
@@ -248,7 +336,7 @@ func collection(month: String, back: Callable) -> void:
 	if p.calendar_awards.has(month):
 		var applied: bool = h.data.wallpaper==month
 		var text := L.say("恢复首页默认场景","Restore home scene") if applied else L.say("用作首页背景","Set as home scene")
-		h.menu(text,y,h.hub.wallpaper.bind("" if applied else month,collection.bind(month,back)),true)
+		h.menu(text,y,h.hub.wallpaper.bind("" if applied else month),true)
 	else:
 		var end := int(g.today.right(2))-1 if month==g.today.left(7) else total
 		var remaining := 0

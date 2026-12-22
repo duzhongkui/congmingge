@@ -22,10 +22,25 @@ var speed := 1.0
 var sample := false
 var sound_once := false
 var time := 0.0
-var target := Vector2.ZERO
+const DURATION := 3.0
+const Month = preload("res://progression/month_art.gd")
+const Seal = preload("res://progression/calendar_badge.gd")
 var origin := Vector2.ZERO
-var fraction := 0.0
-var initial := 0.0
+var badges: Array[Control] = []
+var xp_label: Label
+var level_label: Label
+var level_info: Label
+var final_level: int
+var ribbon: Control
+var reward_icon: Control
+var reward_index := 0
+var swipe_start := Vector2.INF
+var items := []
+var ribbon_y := 0
+var star_labels := []
+var actions := []
+var scene_art: Control
+var stat_lines := []
 var rate_button: Button
 var pause_button: Button
 
@@ -35,7 +50,7 @@ func _init(host) -> void:
 func show_result(first: bool) -> void:
 	sample = false
 	sound_once = first
-	speed = 1.6 if h.last_result.replay else 1.0
+	speed = 1.85 if h.last_result.replay and not h.last_result.has("month") else 1.0
 	scenario = ""
 	r = h.last_result
 	create(h.skins.id,h.model,first and h.growth.p.effects and h.data.effects_strength>0)
@@ -45,7 +60,7 @@ func preview(k: String,ret: Callable,stars: int,kind: String,rate: float) -> voi
 	back = ret
 	scenario = kind
 	speed = rate
-	var id: String = h.daily_id() if kind=="daily" else "6-4/63"
+	var id: String = h.daily_id() if kind in ["daily","month","year"] else ("9-5/40" if kind=="legend" else "6-4/63")
 	var m = h.preview_model(id)
 	m.state["values"] = m.answer.duplicate()
 	m.selected = m.state["values"].size()/2
@@ -54,6 +69,16 @@ func preview(k: String,ret: Callable,stars: int,kind: String,rate: float) -> voi
 		"first_size":kind=="first","first_daily":kind=="daily","daily_count":7,"weekly_count":3,
 		"stars":stars,"clean":stars>=2,"independent":stars==3,"hints":int(stars!=3),"time":577.0,
 		"errors":int(stars==1),"xp":xp,"before_xp":616,"before_level":6,"replay":false}
+	r.before_xp = 670 if kind in ["level","many"] else 550
+	if kind in ["month","year"]:
+		r.month = h.today().left(7)
+		if kind=="year": r.year = r.month.left(4)
+	if kind=="record":
+		r.record = true
+		r.previous_best = 613.0
+	if kind=="many":
+		r.medals = h.growth.by_id.keys().slice(0,4)
+		r.award_count = 4
 	create(k,m,h.growth.p.effects and h.data.effects_strength>0)
 
 func close_preview() -> void:
@@ -61,10 +86,15 @@ func close_preview() -> void:
 	else: h.home()
 
 func headline(n: int) -> String:
+	if r.has("year"): return r.year+L.say("  年度大师","  Year master")
+	if r.has("month"): return r.month+L.say("  月度全勤","  Full month")
+	if r.get("record",false) and r.get("previous_best",-1)>r.time and h.data.timer:
+		return L.say("刷新个人纪录！","New personal best!")
 	if r.new_independent or r.get("first_independent",false):
 		return L.say("第一次独立解开%s题！","First solo %s clear!") % L.t(h.LEVELS[n-3])
 	if r.first_size: return L.say("第一次解开 %d × %d！","First %d × %d clear!") % [n,n]
 	if r.first_daily: return L.say("又点亮了一天！","Daily stamp earned!")
+	if r.stars==3: return L.say("三星通关！","Three stars!")
 	if r.clean: return L.say("零失误，解开了！","A flawless finish!")
 	match theme_id:
 		"orbit": return L.say("又抵达一颗星！","Touchdown!")
@@ -74,7 +104,7 @@ func headline(n: int) -> String:
 func create(k: String,m,animated: bool) -> void:
 	if transition and transition.is_valid(): transition.kill()
 	theme_id = k
-	var dev_preview: bool = sample and h.dev.active and h.dev.scene.begins_with("result/")
+	var dev_preview: bool = sample and (h.gallery.current!=k or (h.dev.active and h.dev.scene.begins_with("result/")))
 	previous = null
 	if animated and not sample and h.page=="play":
 		previous = h.panel
@@ -84,66 +114,90 @@ func create(k: String,m,animated: bool) -> void:
 	var c: Dictionary = h.colors
 	var height: int = h.panel_height()
 	var extra := height-1280
-	var off := int(extra*0.32)
+	var off := int(extra*0.24)
 	var daily: bool = r.key.count("/")==2
 	var old: bool = m.n==3
-	var lv: int = h.growth.level if not sample else (7 if scenario in ["level","many"] else 6)
-	var progress: int = h.growth.progress if not sample else 46
-	var leveled: bool = lv>r.before_level
-	var has_review: bool = not sample and m.state.has("review")
+	var metrics_y := 543+int(extra*0.43)
+	var award_y := 786+int(extra*0.61)
+	var buttons_y := height-358
+	final_level = h.growth.level if not sample else (7 if r.before_xp+r.xp>=h.growth.required_xp(7) else 6)
 	prize = Prize.new(c,r)
-	prize.position.y = 20+off
+	prize.position.y = off
 	prize.more = h.growth.level>=15 and h.growth.p.get("confetti",false)
-	prize.special = leveled or r.first_size or r.new_independent or r.get("first_independent",false)
+	prize.special = final_level>r.before_level or r.first_size or r.new_independent or r.get("first_independent",false) or m.n>=8 or r.has("month")
 	prize.boost = h.data.effects_strength
 	h.panel.add_child(prize)
-	target = Vector2(112,124+off)
+	badges.clear()
+	scene_art = null
+	if r.has("month"): ceremony(off)
 	origin = Vector2(36,Scene.board_top(height))
-	var title = h.label(headline(m.n),509+off,85,46,35,650)
-	while title.get_line_count()>1 and title.get_theme_font_size("font_size")>29:
-		title.add_theme_font_size_override("font_size",title.get_theme_font_size("font_size")-2)
-	var detail := L.say("%s  ·  错误 %d  ·  提示 %d","%s  ·  Errors %d  ·  Hints %d") % [h.time_text(r.time) if h.data.timer else L.t(h.LEVELS[m.n-3]),r.errors,r.hints]
-	var line = h.label(detail,596+off,52,26)
-	line.add_theme_color_override("font_color",c.soft)
-	var summary := L.say("本周已完成 %d 局","%d puzzles finished this week") % r.weekly_count
-	if daily: summary = L.say("%s  ·  本月完成 %d 天","%s  ·  %d days this month") % [r.key.get_slice("/",2),r.daily_count]
-	elif r.independent: summary = L.say("独立解出  ·  %d × %d","Solved independently  ·  %d × %d") % [m.n,m.n]
-	elif r.clean: summary = L.say("%d × %d  ·  每一格都填对了","%d × %d  ·  Every entry was correct") % [m.n,m.n]
-	var tag = h.label(summary,647+off,51,25)
-	tag.add_theme_color_override("font_color",c.key)
-	body = [title,line,tag]
+	var title = h.label(headline(m.n),9+off,79,46,36,648)
+	fit(title)
+	var subline := "%s   ·   %d × %d" % [L.t(h.LEVELS[m.n-3]),m.n,m.n]
+	if r.has("month"):
+		subline = L.say("解锁背景 · ","Backdrop · ")+Month.title(r.get("year",r.month),theme_id)
+	elif h.data.timer and r.get("record",false) and r.get("previous_best",-1)>r.time:
+		subline = L.say("原纪录 %s    快了 %.2f 秒","Previous %s    %.2f s faster") % [h.time_text(r.previous_best),r.previous_best-r.time]
+	elif daily: subline = r.key.get_slice("/",2)+"   ·   "+subline
+	elif r.get("first_perfect",false): subline += L.say("   ·   首次三星","   ·   First 3 stars")
+	var caption = h.label(subline,90+off,49,25)
+	caption.add_theme_color_override("font_color",c.key)
+	body = [title,caption]
+	star_labels.clear()
+	for i in 3:
+		var line = h.label([L.say("完成","Solved"),L.say("零失误","Flawless"),L.say("独立","Solo")][i],481+off,48,24,113+168*i,158)
+		line.add_theme_color_override("font_color",c.key if [true,r.clean,r.independent][i] else c.soft)
+		star_labels.append(line)
 	var start: int = h.panel.get_child_count()
-	var y := 717+int(extra*0.5)
-	h.sheet(53,y,614,188,26,0,c.peer)
-	var xp = h.label(L.say("本局 +%d 经验","+%d XP earned") % r.xp,y+5,72,34,77,347)
-	xp.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var level := (L.say("升级  ","Level up  ") if leveled else "")+"Lv.%d" % lv
-	h.label(level,y+5,72,27,407,230).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	h.sheet(81,y+83,554,17,9,0,c.card)
-	fraction = 1 if lv>=100 else float(progress)/(50+20*lv)
-	initial = fraction if lv==100 or not r.xp else (0.0 if leveled else maxf(0,fraction-float(r.xp)/(50+20*lv)))
-	bar = h.sheet(81,y+83,554*fraction,17,9,0,c.key)
-	var next: String = h.hub.next_reward() if not sample else L.say("下一站  ·  Lv.8 等宽数字","Up next  ·  Lv.8 monospaced digits")
-	h.label(next,y+108,67,24,70,580)
-	var awards: int = r.get("award_count",0) if not sample else (4 if scenario=="many" else int(leveled))
-	var rewards := L.say("成绩明细","Score details")
-	if awards>0: rewards = L.say("明细与奖励  ·  %d 项","Details  ·  %d rewards") % awards
-	var controls_y := y+197+extra/8
-	h.flat(rewards,44,controls_y,380,77,details,"trophy" if awards else "list",25,30)
-	if not old: h.flat(L.say("题目收藏","Save puzzle"),422,controls_y,251,77,save_puzzle,"bookmark",25,29)
-	var bottom := height-258
-	if has_review:
-		h.flat("回看这一步",141,bottom-36,438,71,h.coach.review,"bulb",25)
-	elif r.get("unlocked",[]):
-		h.flat(L.say("看看新主题","View new theme"),135,bottom-36,450,71,unlocks,"palette",25)
-	elif leveled and not sample:
-		h.label(L.say("新等级  ·  ","New level  ·  ")+h.growth.title(),bottom-32,64,24).add_theme_color_override("font_color",c.key)
-	var next_action: Callable = h.hub.after_daily.bind(r.key) if daily else (h.home if old else h.quick)
-	h.btn(L.say("返回日历","Back to calendar") if daily else ("返回首页" if old else "再来一题"),61,bottom+48,598,next_action,101,true,34)
-	if not old:
-		h.flat(L.say("重玩本题","Play again"),56,bottom+157,300,84,h.start.bind(r.key),"swap",26,32)
-		h.flat("返回首页",364,bottom+157,300,84,h.home,"home",26,32)
+	h.sheet(44,metrics_y,632,110,26,0,c.peer)
+	for i in 3:
+		if i: h.sheet(44+i*211,metrics_y+25,2,60,1,0,Color(c.soft,0.24))
+		var name: String = [L.say("用时","Time") if h.data.timer else L.say("难度","Level"),L.say("失误","Errors"),L.say("提示","Hints")][i]
+		var value: String = [h.time_text(r.time) if h.data.timer else L.t(h.LEVELS[m.n-3]),str(r.errors),str(r.hints)][i]
+		h.label(name,metrics_y+6,42,22,44+i*211,210).add_theme_color_override("font_color",c.soft)
+		var metric = h.label(value,metrics_y+44,59,36,44+i*211,210)
+		metric.add_theme_font_override("font",h.font_bold)
+	stat_lines = h.panel.get_children().slice(start)
+	start = h.panel.get_child_count()
+	var y := metrics_y+119+extra/14
+	xp_label = h.label("",y,56,32,58,321)
+	xp_label.add_theme_font_override("font",h.font_bold)
+	xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	level_label = h.label("",y,56,27,379,280)
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	level_label.add_theme_color_override("font_color",c.key)
+	h.sheet(58,y+59,604,15,8,0,c.edge)
+	bar = h.sheet(58,y+59,0,15,8,0,c.key)
+	level_info = h.label(h.hub.next_reward() if not sample else L.say("下一站 · Lv.8 等宽数字","Up next · Lv.8 monospaced digits"),y+76,40,22)
+	fit(level_info)
 	points = h.panel.get_children().slice(start)
+	ribbon_y = award_y
+	reward_index = 0
+	items = r.get("medals",[]).filter(func(id): return h.growth.by_id.has(id))
+	items.sort_custom(func(a,b): return h.growth.by_id[a].rarity>h.growth.by_id[b].rarity)
+	ribbon = Control.new()
+	ribbon.position.y = ribbon_y
+	ribbon.size = Vector2(720,124)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.panel.add_child(ribbon)
+	show_award(0)
+	start = h.panel.get_child_count()
+	var count: int = r.get("award_count",0)
+	var rewards := L.say("成绩明细","Score details") if not count else L.say("明细与奖励 · %d 项","Details · %d rewards") % count
+	h.flat(rewards,40,buttons_y,345,82,details,"trophy" if count else "list",24,28)
+	if not old:
+		var saved: bool = not sample and h.data.favorites.has(h.growth.base(r.key))
+		h.flat(L.say("已收藏","Saved") if saved else L.say("题目收藏","Save puzzle"),394,buttons_y,278,82,save_puzzle,"saved" if saved else "bookmark",25,29)
+	var next_action: Callable = h.hub.after_daily.bind(r.key) if daily else (h.home if old else h.quick)
+	h.btn(L.say("返回日历","Back to calendar") if daily else ("返回首页" if old else "再来一题"),44,height-256,632,next_action,102,true,34)
+	if not old:
+		var review: bool = not sample and m.state.has("review")
+		var unlock: bool = not r.get("unlocked",[]).is_empty()
+		var split: bool = review or unlock
+		h.flat(L.say("重玩本题","Play again"),36,height-130,210 if split else 315,90,h.start.bind(r.key),"swap",24,27)
+		if split: h.flat("回看这一步" if review else L.say("新主题","New theme"),248,height-130,224,90,h.coach.review if review else unlocks,"bulb" if review else "palette",24,26)
+		h.flat("返回首页",474 if split else 370,height-130,210 if split else 315,90,h.home,"home",24,27)
+	actions = h.panel.get_children().slice(start)
 	if previous:
 		previous.reparent(h.panel,false)
 		previous.position = Vector2.ZERO
@@ -166,56 +220,192 @@ func create(k: String,m,animated: bool) -> void:
 	time = 0
 	if animated:
 		frame(0.0,false)
-		if not sample: h.music.dim = 1.9/speed
+		if not sample: h.music.dim = DURATION/speed
 		transition = h.panel.create_tween().set_speed_scale(speed)
-		transition.tween_method(frame,0.0,1.8,1.8)
+		transition.tween_method(frame,0.0,DURATION,DURATION)
 	else:
-		frame(1.8,false)
+		frame(DURATION,false)
 		if sound_once and h.data.sound and not sample:
 			h.music.dim = 0.88
 			h.sound_win.play()
+
+func fit(label: Label) -> void:
+	var font: Font = label.get_theme_font("font")
+	var fs := label.get_theme_font_size("font_size")
+	while fs>18 and font.get_string_size(label.text,0,-1,fs).x>label.size.x: fs -= 1
+	label.add_theme_font_size_override("font_size",fs)
+
+func ceremony(off: int) -> void:
+	var annual := r.has("year")
+	var period: String = r.get("year",r.month)
+	scene_art = Month.new(period,theme_id,31,true,h.colors.dark)
+	scene_art.backdrop = true
+	scene_art.size = Vector2(620,187)
+	scene_art.position = Vector2(50,145+off)
+	scene_art.pivot_offset = scene_art.size/2
+	h.panel.add_child(scene_art)
+	var year := int(period.left(4))
+	for i in (13 if annual else 1):
+		var center := (annual and i==12) or not annual
+		var seal := Seal.new(year,(0 if annual else int(period.right(2))) if center else i+1,true)
+		var side := 167 if center else 62
+		seal.size = Vector2.ONE*side
+		seal.pivot_offset = seal.size/2
+		seal.position = Vector2(360,239+off)-seal.pivot_offset if center else Vector2(57+(i/6)*400+i%3*70,167+off+(i%6/3)*78)
+		h.panel.add_child(seal)
+		badges.append(seal)
+
+func show_award(delta: int) -> void:
+	for node in ribbon.get_children(): node.free()
+	var c: Dictionary = h.colors
+	var start: int = h.panel.get_child_count()
+	h.sheet(44,0,632,122,27,0,c.card.lerp(c.key,0.075))
+	var title := L.say("本周完成 %d 局","%d puzzles this week") % r.weekly_count
+	var desc := L.say("结算预览","Preview") if sample else L.say("已记录本局成绩","Result saved")
+	if r.has("month"):
+		title = L.say("年度限定背景","Annual backdrop") if r.has("year") else L.say("月度全勤","Full month")
+		desc = Month.title(r.get("year",r.month),theme_id)
+	elif r.first_daily:
+		title = L.say("每日挑战","Daily challenge")
+		desc = L.say("本月已完成 %d 天","%d days this month") % r.daily_count
+	elif final_level>r.before_level:
+		title = L.say("等级提升","Level up")
+		desc = "Lv.%d   →   Lv.%d" % [r.before_level,final_level]
+	if items:
+		reward_index = posmod(reward_index+delta,items.size())
+		var medal: Dictionary = h.growth.by_id[items[reward_index]]
+		h.hub.emblem(h.panel,h.hub.categories.find(medal.category),int(medal.rarity),64,10,100)
+		reward_icon = h.panel.get_child(-1)
+		title = L.say("新成就 · ","New · ")+L.t(medal.name)+"   +%d EXP" % medal.xp
+		desc = L.t(medal.description)
+		if items.size()>1:
+			h.label("%d / %d" % [reward_index+1,items.size()],17,50,22,571,90)
+			h.label(L.say("滑动","Swipe"),61,43,20,571,90).add_theme_color_override("font_color",c.soft)
+	else:
+		reward_icon = h.picture("icons/trophy.svg",78,22,76,76)
+		reward_icon.modulate = c.pop
+	reward_icon.pivot_offset = reward_icon.size/2
+	var w := 393 if items.size()>1 else 470
+	var caption = h.label(title,5,47,27,174,w)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	caption.add_theme_color_override("font_color",c.key)
+	caption.add_theme_font_override("font",h.font_bold)
+	fit(caption)
+	var subline = h.label(desc,48,64,22,174,w)
+	subline.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	while subline.get_line_count()>2 and subline.get_theme_font_size("font_size")>17:
+		subline.add_theme_font_size_override("font_size",subline.get_theme_font_size("font_size")-1)
+	for node in h.panel.get_children().slice(start): node.reparent(ribbon,false)
+	if items.size()>1:
+		ribbon.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not ribbon.gui_input.is_connected(award_input): ribbon.gui_input.connect(award_input)
+	if delta and h.growth.p.effects and h.data.effects_strength>0:
+		ribbon.create_tween().tween_property(ribbon,"modulate:a",1.0,0.17).from(0.45)
+
+func award_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	if event.pressed: swipe_start = event.position
+	elif swipe_start.is_finite():
+		var direction: int = -1 if event.position.x>swipe_start.x+32 else 1
+		swipe_start = Vector2.INF
+		show_award(direction)
+
+func experience(t: float) -> void:
+	var f := smoothstep(2.06,2.72,t)
+	var lv: int = r.before_level
+	var xp: int = r.before_xp+roundi(r.xp*f)
+	var progress := 0.0
+	if final_level>lv and f<0.50:
+		var old: float = float(r.before_xp-h.growth.required_xp(lv))/(50+20*lv)
+		progress = lerpf(old,1.0,minf(1.0,f/0.39))
+	else:
+		if final_level>lv:
+			lv = final_level
+			xp = roundi(lerpf(h.growth.required_xp(lv),r.before_xp+r.xp,(f-0.50)*2))
+		progress = 1.0 if lv==100 else float(xp-h.growth.required_xp(lv))/(50+20*lv)
+	bar.size.x = 604*clampf(progress,0,1)
+	xp_label.text = "+%d EXP" % roundi(r.xp*f)
+	level_label.text = (L.say("升级  ","Level up  ") if lv>r.before_level else "")+"Lv.%d" % lv
+	level_label.pivot_offset = Vector2(level_label.size.x-50,28)
+	level_label.scale = Vector2.ONE*(1.0+0.19*sin(PI*smoothstep(0.5,1.0,f))) if lv>r.before_level else Vector2.ONE
 
 func frame(t: float,audible:=true) -> void:
 	var before := time
 	time = t
 	if not is_instance_valid(grid): return
-	var shrink := smoothstep(0.65,1.05,t)
-	grid.position = origin.lerp(target,shrink)
-	grid.scale = Vector2.ONE*lerpf(1.0,210.0/648.0,shrink)
-	grid.wave = (t-0.25)/0.40 if t>=0.25 and t<0.65 else -1
+	var shrink := smoothstep(0.70,1.06,t)
+	grid.modulate.a = 1.0-shrink
+	grid.scale = Vector2.ONE*(1.0-0.40*shrink)
+	grid.position = origin+Vector2(130,-54)*shrink
+	grid.wave = (t-0.22)/0.55 if t>=0.22 and t<0.77 else -1
+	grid.landing = 0.26*sin(PI*smoothstep(0.0,0.31,t))
 	grid.waves_from = grid.model.selected
+	grid.visible = t<1.06
 	grid.queue_redraw()
 	if is_instance_valid(previous):
-		previous.modulate.a = 1.0-smoothstep(0.25,0.8,t)
-		if t>=0.8:
+		previous.modulate.a = 1.0-smoothstep(0.3,0.88,t)
+		if t>=0.88:
 			previous.queue_free()
 			previous = null
+	if scene_art:
+		scene_art.scale.x = maxf(0.01,smoothstep(0.77,1.14,t))
+		scene_art.modulate.a = smoothstep(0.75,1.07,t)
+	for i in badges.size():
+		var badge := badges[i]
+		var start := 0.94+0.034*i
+		var amount := smoothstep(start,start+0.31,t)
+		badge.modulate.a = amount
+		badge.rotation = (amount-1.0)*0.8
+		badge.scale = Vector2.ONE*(0.45+0.55*amount+0.42*sin(amount*PI))
 	prize.time = t
-	prize.modulate.a = shrink
+	prize.modulate.a = smoothstep(0.76,1.10,t)
 	prize.queue_redraw()
-	for node in body: node.modulate.a = smoothstep(1.0,1.26,t)
-	for node in points: node.modulate.a = smoothstep(1.43,1.7,t)
-	bar.size.x = lerpf(initial,fraction,smoothstep(1.49,1.8,t))*554
+	for node in body: node.modulate.a = smoothstep(0.91,1.18,t)
+	for i in 3: star_labels[i].modulate.a = smoothstep(1.30+i*0.26,1.52+i*0.26,t)
+	for node in stat_lines: node.modulate.a = smoothstep(1.74,2.06,t)
+	for node in points: node.modulate.a = smoothstep(2.00,2.19,t)
+	experience(t)
+	var reveal := smoothstep(2.52,2.90,t)
+	ribbon.modulate.a = reveal
+	ribbon.position.y = ribbon_y+24*(1.0-reveal)
+	reward_icon.rotation = (reveal-1.0)*1.65
+	reward_icon.scale = Vector2.ONE*(0.45+0.55*reveal+0.38*sin(PI*reveal))
+	for node in actions: node.modulate.a = smoothstep(2.74,DURATION,t)
 	if audible and not h.music.background:
-		if before<1.0 and t>=1.0:
-			if h.data.sound: h.sound_note.play()
-			if not sample: h.vibrate(45)
+		if before<0.12 and t>=0.12 and not sample: h.vibrate(32)
 		if h.data.sound:
-			for i in r.stars:
-				var beat: float = 1.07+i*0.14
-				if before<beat and t>=beat:
-					h.sound_win.stream = h.tone([Kit.META[theme_id][7]*[1.0,1.25,1.5][i]],0.18,theme_id)
+			for i in 3:
+				var beat := 1.30+0.26*i
+				if before<beat and t>=beat and [true,r.clean,r.independent][i]:
+					h.sound_win.stream = h.tone([Kit.META[theme_id][7]*[1.0,1.25,1.5][i]],0.22,theme_id)
 					h.sound_win.play()
-	if t>=1.8:
+			if before<2.11 and t>=2.11 and r.stars==3:
+				h.sound_win.stream = h.tone([Kit.META[theme_id][7]],0.57,theme_id,true)
+				h.sound_win.play()
+			if before<2.57 and t>=2.57 and (items or final_level>r.before_level): h.sound_note.play()
+	if t>=DURATION:
 		shield.visible = sample
+		if sample:
+			# Keep preview actions inert while allowing medal swipes.
+			shield.position.y = h.panel_height()-358
+			shield.size.y = 358
 		if not sample: h.sound_win.stream = h.skin_tone(theme_id,2)
 
 func skip() -> void:
 	if transition and transition.is_valid(): transition.kill()
-	frame(1.8,false)
+	frame(DURATION,false)
 	h.music.dim = 0
 
 func controls() -> void:
+	var children: Array = h.panel.get_children()
+	var frame := Control.new()
+	frame.size = h.panel.size
+	var scale: float = (frame.size.y-102)/frame.size.y
+	frame.scale = Vector2.ONE*scale
+	frame.position = Vector2(360*(1.0-scale),98)
+	frame.clip_contents = true
+	h.panel.add_child(frame)
+	for child in children: child.reparent(frame,false)
 	h.sheet(6,4,708,83,17,9,h.colors.card)
 	h.flat(L.say("预览 · 返回","Preview · Back"),8,5,172,76,close_preview,"",22)
 	pause_button = h.flat(L.say("暂停","Pause"),183,5,126,76,toggle_pause,"",22)
@@ -247,7 +437,8 @@ func details() -> void:
 	if sample: return
 	h.screen("result_info")
 	h.heading(L.say("成绩明细","Score details"),h.results)
-	h.label(h.description(r.key),108,82,31)
+	h.label(h.description(r.key),108,82,26,44,419)
+	h.flat(L.say("查看题面","View grid"),466,107,213,80,finished_grid,"grid",23,28)
 	for i in 3:
 		var earned: bool = [true,r.clean,r.independent][i]
 		var reason := L.t("已达成") if earned else L.t("关卡记录不全" if h.model.state.get("legacy",false) else "有错填记录")
@@ -269,8 +460,25 @@ func details() -> void:
 	elif h.model.state.has("review"): h.btn("回看这一步",100,h.panel_height()-137,520,h.coach.review,88,true,27)
 	else: h.btn("返回",100,h.panel_height()-137,520,h.results,88,true,27)
 
+func finished_grid() -> void:
+	h.screen("result_info")
+	h.panel.set_meta("back_to_details",true)
+	h.heading(L.say("完成的题面","Solved grid"),details)
+	h.label(h.description(r.key),115,83,28)
+	var tile = Grid.new()
+	tile.model = h.model
+	tile.prefs = h.data
+	tile.preview_mode = true
+	tile.typeface = h.growth.p.font
+	tile.skin = Kit.board_colors(h.colors)
+	tile.position = Vector2(36,(h.panel_height()-648)/2)
+	tile.size = Vector2.ONE*648
+	h.panel.add_child(tile)
+	h.menu("返回",h.panel_height()-140,details,true)
+
 func unlocks() -> void:
 	h.screen("result_info")
+	h.panel.set_meta("back_to_details",true)
 	h.heading(L.say("新主题","New themes"),details)
 	for i in r.unlocked.size():
 		var k: String = r.unlocked[i]

@@ -4,7 +4,12 @@ const L = preload("res://locale.gd")
 const PAGES := [
 	["快捷","Quick"],["页面","Pages"],["棋盘","Board"],["结算","Results"],
 	["日期","Dates"],["存档","Saves"],["设备","Device"],["记录","Notes"]]
+var year := 0
+var month := 1
 const CASES := {
+	"month/full":["解锁所选月","Full month"],"month/last":["所选月差一天","Last day"],
+	"month/year":["解锁全年","Full year"],"month/finale":["年度差一天","Year finale"],
+	"month/all":["全部成就","All badges"],"month/reset":["清空测试","Reset test"],
 	"first":["首次进入游戏","First launch"],"compare":["棋盘同题对照","Compare 6×6"],
 	"last":["只剩最后一格","Last blank"],"multiple":["多局续玩","Multiple saves"],
 	"dense":["9×9 密集笔记","9×9 notes"],"skipped":["已跳过引导","Skipped intro"],
@@ -21,6 +26,8 @@ const CASES := {
 	"board/line":["行列冲突","Duplicate"],"board/cage":["算式冲突","Cage error"],"board/wrong":["仅答案错","Answer only"],
 	"replay":["重玩","Replay"],"level":["升级前 1 XP","1 XP to level"],
 	"unlock":["主题前 1 XP","1 XP to theme"],"badge":["成就差 1 题","Next badge"],"daily_last":["每日最后一格","Daily last blank"],
+	"result/record":["刷新纪录","Best time"],"result/legend":["传奇","Legend"],
+	"result/month":["月度全勤","Month"],"result/year":["年度庆典","Year"],
 	"result/1":["一星","1 star"],"result/2":["二星","2 stars"],"result/3":["三星","3 stars"],
 	"result/first":["新难度","First clear"],"result/independent":["独立提升","New solo best"],
 	"result/daily":["每日挑战","Daily clear"],"result/level":["升级","Level up"],"result/many":["多项解锁","Unlocks"],
@@ -152,6 +159,9 @@ func counts(prefix: String) -> void:
 
 func board() -> void:
 	cases(["compare","dense"],0)
+	for id in ["4-0/0","6-4/63","9-5/40"]:
+		var side: String = id[0]+"×"+id[0]
+		controls([side+" · "+L.say("空盘","Empty"),side+" · "+L.say("密集笔记","Notes")],[compare.bind(id,"empty"),compare.bind(id,"notes")])
 	label(L.say("题目键 · 如 6-4/63","Puzzle key · e.g. 6-4/63"))
 	var line := LineEdit.new()
 	line.text = h.dev.puzzle
@@ -170,6 +180,10 @@ func board() -> void:
 	controls([L.say("误触保护关","Grace off"),L.say("修正窗口 350ms","350 ms grace")],[grace.bind(false),grace.bind(true)],int(enabled))
 	cases(["multiple","last"])
 
+func compare(id: String, preset: String) -> void:
+	h.dev.puzzle = id
+	h.dev.run("board/"+preset)
+
 func change_puzzle(value: String) -> void:
 	h.dev.puzzle = value.strip_edges()
 
@@ -182,11 +196,12 @@ func scores() -> void:
 	label(L.say("完整流程 · 手动填最后一格","Live flow · fill the last blank"))
 	cases(["last","replay","daily_last"],0)
 	cases(["level","badge","unlock"])
-	label(L.say("零错误、独立解题各 1 星。自动笔记、组合、前两级提示只影响无辅助资格。错填后撤销仍计错。","No errors and independent play each add 1 star. Notes, combinations and early hints only affect aid-free eligibility. Undo keeps the error."),142,23)
+	label(L.say("零失误和独立解题各得一星，错填后撤销仍计错。\n自动笔记、区域组合和前两级提示\n只影响无辅助资格。","No errors and independent play each add 1 star. Notes, combinations and early hints only affect aid-free eligibility. Undo keeps the error."),142,23)
 	label(L.say("仅预览 · 不验证实际发奖","Preview only · no awards"))
 	cases(["result/1","result/2","result/3"])
 	cases(["result/first","result/independent","result/daily"])
-	cases(["result/level","result/many"])
+	cases(["result/level","result/many","result/record"])
+	cases(["result/legend","result/month","result/year"])
 	controls([L.say("重复结算校验","Check duplicate settlement")],[duplicate_award if has_paid_game() else null])
 
 func has_paid_game() -> bool:
@@ -199,7 +214,25 @@ func duplicate_award() -> void:
 	h.dev.status = L.say("重复结算被拒绝，进度无变化","Repeated settlement rejected, no change") if result.is_empty() and var_to_bytes(h.data)==before else L.say("重复结算异常","Repeated settlement error")
 	render()
 
+func change_year(delta: int) -> void:
+	year = clampi(year+delta,1970,9998)
+	render()
+
+func change_month(value: int) -> void:
+	month = value
+	render()
+
 func dates() -> void:
+	if not year:
+		year = int(h.today().left(4))
+		month = int(h.today().right(2))
+	label(L.say("徽章调试 · 下方预设会重建测试档","Badge previews · replaces sandbox only"))
+	controls(["−10","−1",str(year),"+1","+10"],[change_year.bind(-10),change_year.bind(-1),change_year.bind(0),change_year.bind(1),change_year.bind(10)],2)
+	for row in 2:
+		var nums := range(row*6+1,row*6+7)
+		controls(nums.map(func(n):return str(n)),nums.map(func(n):return change_month.bind(n)),month-row*6-1)
+	cases(["month/full","month/last","month/year"])
+	cases(["month/finale","month/all","month/reset"])
 	label(L.say("只改变测试档日期","Sandbox dates only"))
 	cases(["calendar/start","calendar/first","calendar/almost"])
 	cases(["calendar/full","calendar/again","daily_last"])
@@ -222,10 +255,10 @@ func saves() -> void:
 func device() -> void:
 	label(h.dev.metrics(),102,22)
 	controls(["中文","English"],[language.bind(false),language.bind(true)],int(L.english))
-	controls([L.say("设备实测","Actual"),"720 × 1280","720 × 1558"],[height.bind(0),height.bind(1280),height.bind(1558)],[0,1280,1558].find(h.dev.sim_height))
+	controls([L.say("设备实测","Actual"),"720 × 1280","720 × 1440","720 × 1558"],[height.bind(0),height.bind(1280),height.bind(1440),height.bind(1558)],[0,1280,1440,1558].find(h.dev.sim_height))
 	controls([L.say("实测开孔","Actual inset"),"+80","+140"],[inset.bind(0),inset.bind(80),inset.bind(140)],[0,80,140].find(h.dev.sim_top))
-	controls([L.say("显示安全区 / 触点","Hit boxes / touches"),L.say("振动","Vibrate")],[bounds,vibrate],0 if h.dev.show_bounds else -1)
-	label(L.say("模拟开孔仍需真机复核。","Confirm simulated insets on a real device."),64,21)
+	controls([L.say("界面检查","Inspect UI"),L.say("振动","Vibrate")],[bounds,vibrate],0 if h.dev.show_bounds else -1)
+	label(L.say("蓝色对齐线，青色安全区和触点，红色热区重叠，紫色文字溢出，橙色越界。展开 DEV 查看警告。","Blue guides, teal safe area and controls, red overlap, pink text and orange bounds. Open DEV for warnings."),103,21)
 	cases(["first","home","play","pause"])
 	label(L.say("试听与循环","Sound & loop"))
 	controls([L.say("音乐","Music"),L.say("曲尾","Loop end"),L.say("恢复","Restore"),L.say("落笔","Note SFX")],[audition.bind(false),audition.bind(true),h.music.restore,h.sound_note.play])

@@ -10,6 +10,7 @@ func run() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	ui.data.sound = false
+	ui.data.music = false
 	ui.data.intro = true
 	root.add_child(ui)
 	ui.start("4-2/148")

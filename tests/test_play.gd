@@ -60,6 +60,7 @@ func run() -> void:
 		ui = preload("res://main.tscn").instantiate()
 		ui.preview = true
 		ui.data.sound = false
+		ui.data.music = false
 		ui.data.lang = "en" if en else "zh"
 		root.add_child(ui)
 		assert(ui.page=="home" and not ui.data.intro)
@@ -107,7 +108,7 @@ func run() -> void:
 		ui.set_level(2)
 		assert(ui.preview_key==ui.key)
 		audit_homes()
-		for i in 10:
+		for i in 3:
 			ui.hub.select_tab(i)
 			audit()
 		for a in ui.growth.catalog:
@@ -133,6 +134,17 @@ func run() -> void:
 		assert(ui.model.state["values"][ui.model.selected]==2)
 		ui.history(true)
 		ui.data.advance = true
+		ui.locked = 0
+		var cell: int = ui.model.selected
+		ui.model.pencil = true
+		ui.input_digit(1)
+		assert(ui.model.selected==cell)
+		ui.model.pencil = false
+		ui.input_digit(0)
+		assert(ui.model.selected==cell)
+		ui.input_digit(ui.model.answer[cell])
+		assert(ui.model.selected!=cell and ui.model.selected in ui.model.group[cell][1])
+		ui.history(true)
 		ui.hint()
 		audit()
 		for i in ui.proof.size():

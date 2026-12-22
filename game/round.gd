@@ -9,6 +9,8 @@ var group := {}
 var state: Dictionary
 var selected := 0
 var pencil := false
+# Derived only. Undo and older saves keep the original hand and auto masks.
+var filtered := {}
 
 func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 	answer = puzzle[0].map(func(x): return int(x))
@@ -36,10 +38,29 @@ func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 	selected = clampi(state.get("cursor",maxi(0,state["values"].find(0))),0,n*n-1)
 	pencil = state.get("pencil",false)
 	state.merge({"excluded":{},"strikes":{},"premises":{}})
+	rebuild_filter()
 
 func remember() -> void:
 	state.cursor = selected
 	state.pencil = pencil
+
+func next_blank() -> int:
+	# Stay in this cage, even when its next blank lies above or to the left.
+	# Equal distances use the same reading order as the cross-cage fallback.
+	var best := selected
+	var score := 3*n*n*n
+	for cell: int in group[selected][1]:
+		if cell==selected or state["values"][cell]: continue
+		var distance := absi(cell/n-selected/n)+absi(cell%n-selected%n)
+		var rank := distance*n*n+posmod(cell-selected,n*n)
+		if rank<score:
+			score = rank
+			best = cell
+	if best!=selected: return best
+	for offset in range(1,n*n):
+		var cell := (selected+offset)%(n*n)
+		if not state["values"][cell]: return cell
+	return selected
 
 func progress() -> String:
 	var blanks := 0
@@ -75,7 +96,9 @@ func invalidate(j: int) -> void:
 				state.excluded[code/10] &= ~(1<<(code%10))
 				state.premises.erase(code)
 	for i in state.strikes.keys():
-		if affected(i,j): state.strikes.erase(i)
+		if affected(i,j):
+			state.strikes.erase(i)
+			for cell in group[i][1]: filtered.erase(cell)
 
 func peer(i: int, j: int) -> bool:
 	return i != j and (i/n == j/n or i%n == j%n)
@@ -141,6 +164,7 @@ func history(undo: bool) -> void:
 	state.excluded = item[4] if item.size()>4 else {}
 	state.strikes = item[5] if item.size()>5 else {}
 	state.premises = item[6] if item.size()>6 else {}
+	rebuild_filter()
 
 func enter(d: int, clean: bool) -> void:
 	if fixed(selected): return
@@ -183,6 +207,50 @@ func enumerate_cage(cage: Array, v: Array, k: int, out: Array) -> void:
 			v[i] = d
 			enumerate_cage(cage,v,k+1,out)
 	v[i] = old
+
+# Keep each assignment, not just the sorted digits: the same digit can still
+# be legal in one cell and ruled out in another by its row or column.
+func combinations_for(i: int) -> Dictionary:
+	var rows := []
+	enumerate_cage(group[i],state["values"].duplicate(),0,rows)
+	var by_digits := {}
+	for row in rows:
+		var digits: Array = row.duplicate()
+		digits.sort()
+		var text := ", ".join(digits.map(func(d): return str(d)))
+		if not by_digits.has(text): by_digits[text] = []
+		by_digits[text].append(row)
+	return by_digits
+
+func rebuild_filter() -> void:
+	filtered.clear()
+	for id in state.strikes:
+		var marks: Array = state.strikes[id]
+		if marks.is_empty(): continue
+		var combos := combinations_for(id)
+		if not combos.keys().any(func(text): return text in marks): continue
+		var cells: Array = group[id][1]
+		var available := {}
+		for cell in cells: available[cell] = 0
+		for text in combos:
+			if text in marks: continue
+			for row in combos[text]:
+				for k in cells.size(): available[cells[k]] |= 1<<row[k]
+		for cell in cells: filtered[cell] = available[cell]
+
+func visible_notes(i: int, linked:=true) -> int:
+	return state.notes[i] & int(filtered.get(i,-1)) if linked else state.notes[i]
+
+func strike(i: int,text: String) -> void:
+	var before := snapshot()
+	var marks: Array = state.strikes.get(i,[])
+	if text.is_empty(): marks.clear()
+	elif text in marks: marks.erase(text)
+	else: marks.append(text)
+	if marks.is_empty(): state.strikes.erase(i)
+	else: state.strikes[i] = marks
+	rebuild_filter()
+	record(before)
 
 func candidates() -> Array:
 	var masks := []

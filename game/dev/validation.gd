@@ -43,6 +43,8 @@ func valid(profile: Dictionary) -> bool:
 	for name in ["last","lang","wallpaper"]:
 		if not profile.get(name) is String: return false
 	if profile.lang not in ["zh","en"] or not integer(profile.get("mode"),0,2): return false
+	if not profile.get("link_notes",true) is bool: return false
+	if not profile.get("show_target",true) is bool or not integer(profile.get("honors_layout",0),0,2): return false
 	if not integer(profile.get("appearance"),0,2) or not integer(profile.get("visit",0)): return false
 	for name in ["intro","timer","clean","sound","music","buzz","advance","dark","focus","peers","region"]:
 		if not profile.get(name) is bool: return false
@@ -69,7 +71,7 @@ func valid(profile: Dictionary) -> bool:
 		var source = profile.favorite_sources[key]
 		if not valid_key(source) or h.growth.base(source)!=key: return false
 	if not valid_growth(profile.growth): return false
-	if profile.wallpaper and (not calendar_period(profile.wallpaper) or not profile.growth.calendar_awards.has(profile.wallpaper)): return false
+	if profile.wallpaper and (not calendar_period(profile.wallpaper,true) or not profile.growth.calendar_awards.has(profile.wallpaper)): return false
 	return true
 
 func valid_growth(p: Dictionary) -> bool:
@@ -87,6 +89,9 @@ func valid_growth(p: Dictionary) -> bool:
 	for name in ["owned","new_themes"]:
 		for key in p[name]:
 			if key not in h.Kit.IDS or not p[name][key] is bool: return false
+	if not p.get("unread",{}) is Dictionary: return false
+	for id in p.get("unread",{}):
+		if not p.earned.has(id): return false
 	for id in p.earned:
 		if not h.growth.by_id.has(id) or not valid_date(p.earned[id]): return false
 	for id in p.pins:

@@ -201,7 +201,7 @@ static func style(p: Dictionary, b: Button, active: bool, quiet: bool) -> void:
 			normal.shadow_offset = Vector2.ZERO
 			normal.shadow_size = 12
 	var pressed := normal.duplicate()
-	pressed.bg_color = bg.lerp(p.ink,0.1)
+	pressed.bg_color = Color(p.ink,0.08) if quiet else bg.lerp(p.ink,0.1)
 	pressed.shadow_size = 0
 	if p.id=="handheld" and not quiet:
 		pressed.border_width_top = 5

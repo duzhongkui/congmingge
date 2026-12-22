@@ -18,21 +18,17 @@ func open(week: String="") -> void:
 	if not weeks.has(current): weeks.append(current)
 	weeks.sort()
 	var index := weeks.find(week)
-	var prev = h.flat("",29,103,91,80,open.bind(weeks[maxi(0,index-1)]),"left")
-	prev.disabled = index<=0
-	var next = h.flat("",600,103,91,80,open.bind(weeks[mini(index+1,weeks.size()-1)]),"left")
-	next.disabled = index>=weeks.size()-1
-	next.pivot_offset = next.size/2
-	next.rotation = PI
-	h.label(week+"   –   "+h.growth.shift(week,6),104,78,26,121,478)
+	if index>0: h.hub.journal.arrow(34,107,false,open.bind(weeks[index-1]),L.say("上周","Prev"))
+	if index<weeks.size()-1: h.hub.journal.arrow(574,107,true,open.bind(weeks[index+1]),L.say("下周","Next"))
+	h.label(week+"   –   "+h.growth.shift(week,6),104,78,25,151,418)
 	if not reports.has(week):
 		h.hub.empty_state(L.say("本周还没有通关记录。完成一局就会生成报告。","Finish a puzzle this week to start your report."),h.home)
 		return
 	var card := build_card(week)
 	card.position = Vector2(40,211)
 	h.panel.add_child(card)
-	h.menu(L.say("保存为图片","Save as image"),1012,choose.bind(week),true)
-	message = h.label("",1105,74,23,45,630)
+	h.menu(L.say("保存为图片","Save as image"),h.panel_height()-146,choose.bind(week),true)
+	message = h.label("",h.panel_height()-234,74,23,45,630)
 
 # On-screen and saved cards are rendered from the same data at different
 # resolutions, without capturing toolbars, notifications or OS overlays.

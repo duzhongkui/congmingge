@@ -13,8 +13,28 @@ var paper: Texture2D
 var typeface := 0
 var number_font: Font
 var note_font: Font = preload("res://themes/fonts/outfit.ttf")
+var note_changes := {}
+var note_phase := 1.0
+var note_tween: Tween
+
+func animate_notes(previous: Dictionary,moving: bool) -> void:
+	if note_tween: note_tween.kill()
+	note_changes.clear()
+	for i in previous:
+		var changed: int = previous[i]^model.visible_notes(i,prefs.get("link_notes",true))
+		if changed: note_changes[i] = changed
+	note_phase = 1.0
+	if moving and note_changes:
+		note_phase = 0.0
+		note_tween = create_tween()
+		note_tween.tween_method(func(t: float):
+			note_phase = t
+			queue_redraw(),0.0,1.0,0.28)
+	queue_redraw()
+
 var wave := -1.0
 var waves_from := -1
+var landing := 0.0
 var flash := 0.0
 var lit := []
 var animation: Tween
@@ -66,6 +86,8 @@ func _draw() -> void:
 	var ink: Color = skin.ink
 	var base: Color = skin.card
 	var accent: Color = skin.digit
+	var style: int = prefs.get("debug_grid",2) if not preview_mode else 0
+	var highlight := style==2 and focus_step.is_empty() and not mini
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*SIDE)
 	draw_rect(bounds,base)
 	if paper: draw_texture_rect(paper,bounds,false,Color(1,1,1,0.8))
@@ -78,17 +100,22 @@ func _draw() -> void:
 		var same: bool = cage==model.group[sel]
 		if prefs.get("peers",false) and model.peer(i,sel): bg = base.lerp(skin.peer,0.8)
 		if region_visible and same: bg = skin.peer
+		if style==3:
+			var tint: Color = [accent,skin.pop,ink][cage[1][0]%3]
+			if bg.a==0: bg = base.lerp(tint,0.045+0.04*(cage[1][0]%2))
+		if highlight and same: bg = base.lerp(accent,0.075)
 		if locked_digit and v[i]==locked_digit: bg = base.lerp(skin.sel,0.62)
-		if i == sel: bg = skin.sel
+		if i == sel: bg = base.lerp(accent,0.23) if highlight else skin.sel
 		if not focus_step.is_empty():
 			bg = Color.TRANSPARENT
 			if i in focus_step.source_cells: bg = base.lerp(Color("78bfff"),0.45)
 			if i in focus_step.get("confirmed",[]): bg = base.lerp(Color("5fcf8f"),0.52)
 			if i == focus_step.target: bg = base.lerp(Color("ffbf39"),0.57)
+		var light := 0.0
 		if wave>=0 and waves_from>=0:
 			var dist: int = i/n if skin.id=="handheld" else absi(i/n-waves_from/n)+absi(i%n-waves_from%n)
 			var max_dist: int = n-1 if skin.id=="handheld" else maxi(waves_from/n,n-1-waves_from/n)+maxi(waves_from%n,n-1-waves_from%n)
-			var light := maxf(0,1.0-absf(wave*(max_dist+2.0)-dist-1.0)/1.6)
+			light = maxf(0,1.0-absf(wave*(max_dist+2.0)-dist-1.0)/1.6)
 			if light: draw_rect(Rect2(origin,Vector2.ONE*step),base.lerp(Color("93dcff" if skin.id=="orbit" else "ffce65"),light*0.58))
 		if i in lit: bg = (base if bg.a==0 else bg).lerp(accent,flash*0.5)
 		if preview_mode and skin.has("fixed_bg") and model.fixed(i):
@@ -123,15 +150,21 @@ func _draw() -> void:
 			draw_string(number_font,origin+Vector2(0,step*0.76),str(focus_step.ghost[i]),1,step,int(step*0.41),ink if assumed else accent)
 		elif v[i]:
 			var paint: Color = skin.error if bad.has(i) else (ink if model.fixed(i) else accent)
+			var bump := (landing if i==waves_from else 0.0)+0.14*light
+			if bump>0:
+				var center := origin+Vector2(step*0.5,step*0.58)
+				draw_set_transform(-center*bump,0,Vector2.ONE*(1+bump))
 			draw_string(number_font,origin+Vector2(0,step*0.75),str(v[i]),1,step,int(step*0.47),paint)
+			if bump>0: draw_set_transform(Vector2.ZERO)
 		elif not preview_mode:
 			var cols := 2 if n<=4 else 3
-			var notes: int = model.state.notes[i] if focus_step.is_empty() else 0
+			var notes: int = model.visible_notes(i,prefs.get("link_notes",true)) if focus_step.is_empty() else 0
+			var changed: int = note_changes.get(i,0) if note_phase<1 else 0
 			if show_removals:
 				notes = focus_step.get("context",{}).get(i,0)
 			for k in n:
 				var removed: bool = show_removals and focus_step.target == i and k+1 in focus_step.eliminate
-				if removed or notes & (2 << k):
+				if removed or (notes|changed) & (2 << k):
 					var width := (step-10)/cols
 					var top := (23.0 if n==9 else 25.0) if dense else step*0.33
 					var row_height := (step-top-4.0)/(3 if dense else 2)
@@ -142,6 +175,9 @@ func _draw() -> void:
 						if dense: pos.y = origin.y+step-9-row_height*(2-k/3)
 						note_size = int(width*(0.8 if clue else 0.95)) if dense else clampi(int(step*0.21),21,33)
 					var color: Color = skin.note.lerp(ink,0.26 if emphasize else 0.0)
+					if changed & (2<<k):
+						if notes & (2<<k): color = Color("12904d").lerp(color,note_phase)
+						else: color = Color(skin.error,1.0-smoothstep(0.32,1.0,note_phase))
 					if k+1==locked_digit and focus_step.is_empty():
 						draw_circle(pos+Vector2(width*0.5,-note_size*0.34),note_size*0.53,accent)
 						color = base
@@ -149,17 +185,37 @@ func _draw() -> void:
 					if removed:
 						var dy := -note_size*0.35
 						draw_line(pos+Vector2(3,dy),pos+Vector2(width-3,dy),skin.error,2 if dense else 3)
-	var smooth: bool = skin.get("antialias_grid",false)
+	var smooth: bool = style!=0 or skin.get("antialias_grid",false)
 	var strength: float = prefs.get("line_scale",1.0)
 	var thick := (3.7 if dense else 4.7)*strength
 	var thin := 1.45*strength
+	var boundary: Color = skin.line
+	var grid: Color = skin.frame
+	if style:
+		thick = (1.65 if style==3 else 2.5)*strength
+		thin = 1.0*strength
+		boundary = boundary.lerp(base,0.31 if style==3 else 0.12)
+		grid = grid.lerp(base,0.16)
+	# Draw the active perimeter last so adjacent strokes cannot break its corners.
 	for i in n*n:
 		var origin := Vector2(i%n,i/n)*step
 		var cage: Array = model.group[i]
 		var left: bool = i%n == 0 or model.group[i-1] != cage
 		var top: bool = i < n or model.group[i-n] != cage
 		if i%n:
-			draw_line(origin,origin+Vector2.DOWN*step,skin.line if left else skin.frame,thick if left else thin,smooth)
+			draw_line(origin,origin+Vector2.DOWN*step,boundary if left else grid,thick if left else thin,smooth)
 		if i>=n:
-			draw_line(origin,origin+Vector2.RIGHT*step,skin.line if top else skin.frame,thick if top else thin,smooth)
-	draw_rect(bounds,skin.line,false,thick,smooth)
+			draw_line(origin,origin+Vector2.RIGHT*step,boundary if top else grid,thick if top else thin,smooth)
+	draw_rect(bounds,boundary,false,2.6*strength if style else thick,smooth)
+	if highlight:
+		var cells: Array = model.group[sel][1]
+		var width := 3.1*strength
+		for i in cells:
+			var corner := Vector2(i%n,i/n)*step
+			for d in 4:
+				var normal: Vector2 = [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT][d]
+				var next := Vector2(i%n,i/n)+normal
+				if next.x>=0 and next.x<n and int(next.y*n+next.x) in cells: continue
+				var center := corner+(Vector2.ONE+normal)*step*0.5
+				var tangent := normal.orthogonal()*(step+width)*0.5
+				draw_line(center-tangent,center+tangent,accent,width,true)

@@ -23,7 +23,7 @@ var sim_height := 0
 var sim_top := 0
 var show_bounds := false
 var hidden_until := 0
-var dock := Vector2(629,118)
+var dock := Vector2.INF
 var touch := Vector2(-1,-1)
 var overlay
 var status := ""
@@ -368,6 +368,7 @@ func report() -> Dictionary:
 		var s: Dictionary = h.model.state
 		info.board = {"values":s["values"],"notes":s.notes,"selected":h.model.selected,"pencil":h.model.pencil,
 			"excluded":s.excluded,"errors":s.errors,"hints":s.hints,"aids":s.get("aids",[]),"mode":h.data.mode}
+	if show_bounds and is_instance_valid(overlay): info.layout_warnings = overlay.inspector.issues.duplicate()
 	if h.lab.active: info.lab = {"index":h.lab.current,"targeted":h.lab.targeted,"step":h.proof_index}
 	return info
 

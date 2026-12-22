@@ -9,6 +9,8 @@ var dragged := false
 var origin := Vector2.ZERO
 var offset := Vector2.ZERO
 var note: Label
+var inspector = preload("res://dev/inspector.gd").new()
+var sample_time := 0.0
 
 func _init(host) -> void:
 	h = host
@@ -20,7 +22,14 @@ func _init(host) -> void:
 	badge = h.btn("DEV",0,0,91,func(): pass,58,true,21)
 	badge.reparent(self,false)
 	badge.gui_input.connect(pointer)
-	dock(h.dev.dock)
+	if h.dev.dock.is_finite():
+		dock(h.dev.dock)
+	elif h.page=="play":
+		var top := preload("res://themes/scenery.gd").board_top(size.y)
+		badge.size.y = 47 if h.data.show_target else 40
+		badge.position = Vector2(629,top-badge.size.y-11)
+	else:
+		badge.position = Vector2(629,14 if h.page in ["lab","result_info"] else 118)
 	if h.dev.hidden_until>Time.get_ticks_msec():
 		hide()
 		get_tree().create_timer((h.dev.hidden_until-Time.get_ticks_msec())/1000.0).timeout.connect(show)
@@ -45,18 +54,15 @@ func dock(pos: Vector2) -> void:
 	badge.position = Vector2(0 if pos.x<310 else 629,clampf(pos.y,8,size.y-66))
 	h.dev.dock = badge.position
 
+func _process(delta: float) -> void:
+	if not h.dev.show_bounds or is_instance_valid(popup): return
+	sample_time += delta
+	if sample_time>=0.33:
+		sample_time = 0.0
+		queue_redraw()
+
 func _draw() -> void:
-	if not h.dev.show_bounds: return
-	draw_rect(Rect2(Vector2.ZERO,size).grow(-2),Color("18ad97"),false,3)
-	if h.dev.sim_top:
-		draw_rect(Rect2(0,-h.dev.sim_top,size.x,h.dev.sim_top),Color(0.85,0.3,0.2,0.3))
-	for child in h.panel.find_children("*","BaseButton",true,false):
-		if is_ancestor_of(child) or not child.is_visible_in_tree(): continue
-		var rect: Rect2 = get_global_transform().affine_inverse()*child.get_global_rect()
-		draw_rect(rect.intersection(Rect2(Vector2.ZERO,size)),Color(0.04,0.58,0.69,0.65),false,2)
-	if is_instance_valid(h.board) and h.board.get_parent()==h.panel:
-		draw_rect(h.board.get_rect(),Color("da841a"),false,3)
-	if h.dev.touch.x>=0: draw_circle(h.dev.touch,18,Color("e37341"),false,5)
+	if h.dev.show_bounds: inspector.paint(self,h)
 
 func collapse() -> bool:
 	if not is_instance_valid(popup): return false
@@ -81,11 +87,13 @@ func expand() -> void:
 	if h.page=="play":
 		row(y,[L.say("切换主题","Theme"),L.say("选中内框","Inner frame"),L.say("关联底色","Peers"),L.say("候选风格","Notes")],[switch_skin,toggle.bind("debug_frame"),toggle.bind("peers"),toggle.bind("debug_classic")])
 	else:
-		row(y,[L.say("屏幕与触点","Hit boxes"),L.say("模拟后台","Background"),L.say("恢复前台","Resume")],[bounds,background.bind(false),background.bind(true)])
+		row(y,[L.say("界面检查","Inspect UI"),L.say("模拟后台","Background"),L.say("恢复前台","Resume")],[bounds,background.bind(false),background.bind(true)])
 	row(y+82,[L.say("重置本场景","Reset case"),L.say("换预设","Presets"),L.say("收藏切换","Favorite")],[h.dev.reset_scene,h.dev.select.bind(2),favorite])
 	row(y+164,[L.say("收起","Collapse"),L.say("隐藏 8 秒","Hide for 8s"),L.say("调试中心","DEV center")],[collapse,temporarily_hide,h.dev.center],2)
-	if h.page=="play" and not h.lab.active:
-		row(y+246,[L.say("普通提示","Normal hint"),L.say("指定步骤","Choose step"),L.say("屏幕触点","Hit boxes")],[h.hint,steps,bounds])
+	if h.page=="play" and h.lab.active:
+		row(y+246,[L.say("界面检查","Inspect UI")],[bounds])
+	elif h.page=="play":
+		row(y+246,[L.say("普通提示","Normal hint"),L.say("指定步骤","Choose step"),L.say("界面检查","Inspect UI")],[h.hint,steps,bounds])
 	else:
 		h.label(L.say("本机测试记录","Local test notes"),y+260,62,26).reparent(popup,false)
 	var ratings: Array = h.dev.ratings()
@@ -98,8 +106,21 @@ func expand() -> void:
 		row(y+598,[L.say("复制复现信息","Copy report"),L.say("评分依据","Scoring rules"),L.say("模拟后台","Background")],[copy,score,background.bind(false)])
 	else:
 		row(y+598,[L.say("复制复现信息","Copy report"),L.say("查看评分依据","Scoring rules")],[copy,score])
-	note = h.label(h.dev.reason(),y+690,200,23,52,616)
+	if h.page=="play":
+		row(y+686,["A · "+L.say("原版","Original"),"B · "+L.say("轻线","Light"),"C · "+L.say("聚焦","Focus"),"D · "+L.say("底色","Tint")],[grid.bind(0),grid.bind(1),grid.bind(2),grid.bind(3)],h.data.get("debug_grid",2))
+	note = h.label(h.dev.reason(),y+763,146,23,52,616)
 	note.reparent(popup,false)
+	if h.dev.show_bounds:
+		note.text = L.say("红色重叠 · 紫色文字溢出 · 橙色越界 · 蓝色对齐线","Red overlap · Pink text · Orange bounds · Blue guides")
+		if inspector.issues: note.text += "\n"+"\n".join(inspector.issues.slice(0,2))
+		else: note.text += L.say("\n未检出异常","\nNo issues detected")
+
+
+func grid(index: int) -> void:
+	h.data.debug_grid = index
+	h.board.queue_redraw()
+	h.dev.save()
+	collapse()
 
 func field(y: int, caption: String, key: String) -> void:
 	h.label(caption,y,70,23,40,138).reparent(popup,false)

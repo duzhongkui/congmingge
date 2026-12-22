@@ -61,8 +61,7 @@ func show_list() -> void:
 	demo = null
 	samples.clear()
 	h.heading("主题馆",back)
-	var count_text := L.say("已解锁 %d 款","%d owned") % kit.owned.size()
-	h.label(count_text,8,72,23,517,173).add_theme_color_override("font_color",h.colors.soft)
+	h.flat(L.say("我的背景","Backdrops"),514,5,183,78,h.hub.backgrounds.bind(show_list),"",25)
 	tabs(["全部","已解锁","未解锁"],91,tab,filter_by)
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(20,177)
@@ -225,14 +224,14 @@ func preview_controls() -> void:
 	var frame := Control.new()
 	frame.size = h.panel.size
 	var extra := 78 if scene==FINISH or current=="sky" else 0
-	var factor := (frame.size.y-296-extra)/frame.size.y
-	frame.position = Vector2((720-720*factor)*0.5,175)
+	var factor := (frame.size.y-371-extra)/frame.size.y
+	frame.position = Vector2((720-720*factor)*0.5,250)
 	frame.scale = Vector2.ONE*factor
 	frame.clip_contents = true
 	frame.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	frame.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	h.sheet(frame.position.x-5,170,720*factor+10,frame.size.y*factor+10,7,12,h.colors.edge)
-	h.sheet(frame.position.x,175,720*factor,frame.size.y*factor,0,0,h.colors.bg)
+	h.sheet(frame.position.x-5,245,720*factor+10,frame.size.y*factor+10,7,12,h.colors.edge)
+	h.sheet(frame.position.x,250,720*factor,frame.size.y*factor,0,0,h.colors.bg)
 	h.panel.add_child(frame)
 	for child in children: child.reparent(frame,false)
 	if scene==FINISH:
@@ -242,19 +241,17 @@ func preview_controls() -> void:
 	navigation()
 
 func navigation() -> void:
-	h.flat("",12,0,83,85,back,"left",27,39)
-	h.flat("",113,0,84,85,change_theme.bind(-1),"left",25,32).accessibility_name = L.say("上个主题","Previous theme")
-	h.label(Kit.title(current),0,85,35,197,292)
-	var next = h.flat("",490,0,84,85,change_theme.bind(1),"left",25,32)
-	next.pivot_offset = next.size/2
-	next.rotation = PI
-	next.accessibility_name = L.say("下个主题","Next theme")
+	h.flat("返回",12,0,146,80,back,"left",25,31)
+	h.label(L.say("主题预览","Theme preview"),0,80,32,166,388)
+	h.hub.journal.arrow(42,81,false,change_theme.bind(-1),L.say("上款","Prev"))
+	h.label(Kit.title(current),81,72,29,160,400)
+	h.hub.journal.arrow(566,81,true,change_theme.bind(1),L.say("下款","Next"))
 	if h.data.music and h.data.music_volume>0:
 		h.flat(L.say("停止","Stop") if auditioning else L.say("试听","Listen"),573,0,136,85,audition,
 			"pause" if auditioning else "play",23,28)
 	else:
 		h.label(L.say("音乐已关","Music off"),0,85,22,567,136).add_theme_color_override("font_color",h.colors.soft)
-	tabs([L.say("首页","Home"),L.say("对局","Play"),L.say("结算","Finish")],78,scene,change_scene)
+	tabs([L.say("首页","Home"),L.say("对局","Play"),L.say("结算","Finish")],157,scene,change_scene)
 	var owned: bool = kit.owned.has(current)
 	var is_current: bool = kit.id==current
 	var layout_changed: bool = current=="sky" and h.coast_trial!=h.data.get("coast_layout",0)
@@ -320,12 +317,12 @@ func play_preview() -> void:
 		samples[6] = demo
 	h.screen("try_skin",current)
 	navigation()
-	var offset: int = (h.panel_height()-1200)/3
-	var top := 236+offset
+	var offset: int = (h.panel_height()-1280)/3
+	var top := 316+offset
 	for i in SAMPLES.size():
 		var side: int = SAMPLES.keys()[i]
-		h.btn("%d × %d" % [side,side],36+i*162,top-77,149,use_size.bind(side),60,demo.n==side,25)
-	h.flat("重置",516,top-79,168,64,reset,"swap",24,28)
+		h.btn("%d × %d" % [side,side],36+i*162,top-76,149,use_size.bind(side),54,demo.n==side,25)
+	h.flat("重置",516,top-76,168,54,reset,"swap",24,28)
 	h.sheet(26,top-10,668,668,17,11,Kit.board_colors(h.colors).card)
 	grid = h.Board.new()
 	grid.model = demo
@@ -341,7 +338,7 @@ func play_preview() -> void:
 	var row := top+670+offset/2
 	for i in demo.n:
 		h.btn(str(i+1),39+i*width,row,width-6,enter.bind(i+1),79+offset/3,true,36)
-	var tools := row+90+offset/2
+	var tools := row+89+offset/2
 	pencil = h.icon(h.btn("笔记",36,tools,206,toggle,76,demo.pencil,26),"notes",29)
 	h.icon(h.btn("擦除",257,tools,206,enter.bind(0),76,false,26),"erase",29)
 	undo_button = h.icon(h.btn("撤销",478,tools,206,undo,76,false,26),"undo",29)

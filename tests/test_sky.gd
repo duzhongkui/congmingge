@@ -67,6 +67,7 @@ func test_old_practice() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	ui.data.sound = false
+	ui.data.music = false
 	ui.data.intro = true
 	ui.data.home_layout = 0
 	var old := Model.new(ui.library.get_puzzle("3-0",0))
@@ -108,6 +109,7 @@ func test_layout_reload() -> void:
 	ui.data.intro = true
 	ui.data.home_layout = 0
 	ui.data.sound = false
+	ui.data.music = false
 	root.add_child(ui)
 	var last: int = ui.HOME_COUNT-1
 	for i in last: ui.switch_layout()
@@ -183,6 +185,7 @@ func run() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	ui.data.sound = false
+	ui.data.music = false
 	ui.data.intro = true
 	ui.data.home_layout = 0
 	root.add_child(ui)

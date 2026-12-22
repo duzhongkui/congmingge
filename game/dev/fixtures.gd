@@ -13,7 +13,7 @@ func fresh(day: String="",intro:=true) -> void:
 	h.dev.date = day
 	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
 	# Keep comparison controls stable while resetting game and progression data.
-	for pref in ["music","sound","music_volume","sound_volume","appearance","focus","region","note_scale","line_scale","peers","debug_frame","debug_classic","grace_ms"]:
+	for pref in ["music","sound","music_volume","sound_volume","appearance","focus","region","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
 		if h.data.has(pref): data[pref] = h.data[pref]
 	var skin: String = h.skins.id
 	h.reload_profile(data)
@@ -168,6 +168,36 @@ func mark_days(month: String, count: int) -> void:
 		h.growth.count_month(date)
 	h.growth.p.stats.daily = h.data.days.size()
 
+func badge_case(kind: String) -> void:
+	if not h.dev.active: return
+	var year: int = h.dev.ui.year if h.dev.ui.year else int(h.today().left(4))
+	var chosen := "%04d-%02d" % [year,h.dev.ui.month]
+	var whole := kind in ["year","finale","all"]
+	var day := "%04d-12-31" % year if whole else chosen+"-%02d" % h.growth.month_size(chosen)
+	fresh(day)
+	if kind=="reset":
+		h.hub.profile()
+		return
+	var pending := kind in ["last","finale"]
+	for i in range(1,13):
+		var month := "%04d-%02d" % [year,i]
+		if whole or month==chosen:
+			mark_days(month,h.growth.month_size(month)-int(pending and month==chosen))
+	if kind=="all":
+		for a in h.growth.catalog:
+			h.growth.p.earned[a.id] = day
+			if h.growth.p.pins.size()<3: h.growth.p.pins.append(a.id)
+		h.growth.p.xp = h.growth.required_xp(100)
+		h.growth.update_level()
+		h.skins.unlock()
+	h.growth.evaluate()
+	h.growth.notices.clear()
+	if pending:
+		launch_board(h.daily_id(chosen+"-%02d" % h.growth.month_size(chosen)),"last")
+	elif kind=="all": h.hub.profile()
+	elif whole: h.hub.cups(year)
+	else: h.hub.journal.collection(chosen,h.hub.cups.bind(year))
+
 func calendar(kind: String) -> void:
 	var day: String = {
 		"start":"2026-03-01","first":"2026-04-01","almost":"2026-04-07",
@@ -228,6 +258,7 @@ func run(id: String) -> void:
 			else: h.stats()
 		"theme": themes(arg)
 		"calendar": calendar(arg)
+		"month": badge_case(arg)
 		"result":
 			h.preview_finish(h.skins.id,h.dev.center,int(arg) if arg.is_valid_int() else 3,"" if arg.is_valid_int() else arg)
 		"home": h.home()

@@ -53,7 +53,7 @@ func inspect_note() -> void:
 	var m = h.model
 	var digits := []
 	for d in range(1,m.n+1):
-		if m.state.notes[m.selected] & (1<<d): digits.append(d)
+		if m.visible_notes(m.selected,h.data.link_notes) & (1<<d): digits.append(d)
 	if digits.is_empty(): return
 	var y: int = h.bottom_card(h.game_header("hint"),"询问候选数","notes",h.play)
 	h.board.mode = 2
@@ -116,7 +116,7 @@ func show_level(level: int,index:=0) -> void:
 		if not h.data.get("hint_seen",false) and not h.lab.active:
 			h.data.hint_seen = true
 			body += "\n"+L.say("先看方向和方法，仍可得独立解题星。","The first two hint levels keep your independence star.")
-		if m.state.notes[m.selected]:
+		if m.visible_notes(m.selected,h.data.link_notes):
 			h.flat("询问候选数",175,end-74,370,67,inspect_note,"notes",25)
 			end -= 75
 	elif level==2:
@@ -136,7 +136,7 @@ func show_level(level: int,index:=0) -> void:
 		if OS.is_debug_build() and not reviewing:
 			h.flat("",528,y+6,70,66,feedback,"list",22,28).accessibility_name = L.t("这一步没看懂")
 	else: body = Lesson.outcome(m,s)
-	h.reading(body,y+99,end-y-103)
+	h.reading(body,y+99,end-y-115)
 	var bottom: int = h.panel_height()-119
 	if level==3:
 		h.btn("回到结算" if reviewing else "自己填",46,bottom,171,close,83,false,25)
@@ -170,7 +170,7 @@ func render(index: int) -> void:
 	h.board.show_removals = f.focus.get("remove",false)
 	var bottom: int = h.panel_height()-121
 	var quiz: bool = index==2 and Lesson.book_example(h.board.model,h.proof[h.proof_index])
-	h.reading(f.text,y+83,bottom-y-89-(71 if quiz else 0))
+	h.reading(f.text,y+83,bottom-y-99-(71 if quiz else 0))
 	if quiz:
 		for i in 3:
 			var b = h.btn(["1 × 6","2 × 3","2 × 4"][i],50+i*209,bottom-70,195,answer_quiz.bind(i),60,false,23)

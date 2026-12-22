@@ -255,6 +255,7 @@ func run():
 		ui.preview=true
 		ui.data.lang=lang
 		ui.data.sound=false
+		ui.data.music=false
 		ui.data.intro=true
 		ui.data.home_layout=6
 		root.add_child(ui)

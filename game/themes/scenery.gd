@@ -29,6 +29,10 @@ func _ready() -> void:
 static func board_top(height: float) -> int:
 	return roundi(195+(height-1280)*0.46)
 
+static func deck_top(height: float) -> int:
+	var gap := clampi(20+roundi((height-1280)/65),20,24)
+	return board_top(height)+660+gap
+
 func home_scene(file: String, height: float, fill: Color) -> void:
 	if file: artwork = load("res://themes/art/"+file+".webp")
 	scene_height = height
@@ -63,9 +67,10 @@ func coast(bounds: Rect2) -> void:
 		draw_texture_rect_region(texture,Rect2(inset.x,top,width,h-top),Rect2(0,cut,dim.x,dim.y-cut),tint)
 	else:
 		draw_texture_rect(texture,bounds,false,tint)
-		if page in ["pause","learned","reset"]: return
+		if page in ["pause","learned","reset","clear_notes","delete"]: return
 		draw_rect(Rect2(inset.x,inset.y,width,310-inset.y),Color(c.bg,0.65))
-		draw_style_box(Kit.box(Color(c.card,0.94),38),Rect2(14,91,692,h-101))
+		var offset := 91+int((h-1280)*0.24) if page in ["win","preview_end"] else 91
+		draw_style_box(Kit.box(Color(c.card,0.94),38),Rect2(14,offset,692,h-offset-10))
 
 func _draw() -> void:
 	# The safe area can be off-center. Fill the viewport past both safe edges,
@@ -94,9 +99,9 @@ func _draw() -> void:
 		var sheet := Kit.box(Color(c.bg,0.98),48)
 		draw_style_box(sheet,Rect2(inset.x,436,width,bounds.end.y-436+50))
 		if c.night: draw_rect(Rect2(inset.x,top,width,477-top),Color(c.bg,0.65))
-	elif page=="win" or page=="learned":
+	elif page in ["win","preview_end","learned"]:
 		draw_texture_rect(artwork,Rect2(inset.x,inset.y,width,500-inset.y),false,Color(1,1,1,0.25))
-		draw_style_box(Kit.box(c.card,32),Rect2(42,222,636,560))
+		if page=="learned": draw_style_box(Kit.box(c.card,32),Rect2(42,222,636,560))
 	else:
 		draw_texture_rect(artwork,Rect2(inset.x,inset.y,width,460-inset.y),false,Color(1,1,1,0.12))
 		for i in 18:
@@ -112,7 +117,12 @@ func _draw() -> void:
 func story(bounds: Rect2) -> void:
 	draw_rect(bounds,c.bg)
 	if artwork:
-		draw_texture_rect(artwork,bounds,false,Color("454053") if c.id=="handheld" and c.night else Color.WHITE)
+		if c.id=="handheld" and page in ["play","win","preview_end"]:
+			# Keep the decorative shell seam out of the clock, operation rows and result title.
+			var dim := artwork.get_size()
+			draw_texture_rect_region(artwork,bounds,Rect2(0,dim.y*0.1,dim.x,dim.y*0.76),Color("454053") if c.night else Color.WHITE)
+		else:
+			draw_texture_rect(artwork,bounds,false,Color("454053") if c.id=="handheld" and c.night else Color.WHITE)
 		if c.id=="orbit": draw_rect(bounds,Color("0e1433",0.63))
 	var height: float = get_parent().size.y
 	if c.id=="cafe":
@@ -122,21 +132,24 @@ func story(bounds: Rect2) -> void:
 			draw_texture_rect(paw,Rect2(x,60+i*128,45,45),false,Color("ce8938",0.1))
 	if page in ["play","combinations","hint","notes"]:
 		var y := board_top(height)
-		if c.id=="cafe" and page!="play":
+		if c.id=="cafe" and page=="notes":
 			var sprig = preload("res://themes/art/sprig.svg")
 			draw_texture_rect(sprig,Rect2(-6,y-132,154,119),false)
 			draw_set_transform(Vector2(720,0),0,Vector2(-1,1))
 			draw_texture_rect(sprig,Rect2(-15,y-108,115,95),false)
 			draw_set_transform(Vector2.ZERO)
-		if c.id=="handheld" and page!="play":
+		if c.id=="handheld" and page=="notes":
 			for i in 3: draw_rect(Rect2(123+i*19,y-71,13,32),[Color("ee5739"),Color("fffee4"),Color("247865")][i])
 			for i in 5: draw_rect(Rect2(516+i*15,y-65,6,25),Color("98622e"))
-		var deck := Rect2(17,y+659,686,height-y-672)
+		if page!="play": return
+		var top := deck_top(height)
+		var deck := Rect2(17,top,686,height-top-13)
 		var fill: Color = c.card if c.id!="handheld" or c.night else Color("ffd97e")
-		draw_style_box(Kit.box(fill,c.radius,c.edge,2),deck)
+		draw_style_box(Kit.box(fill,c.radius,Color(c.edge,0.46),1),deck)
 		return
-	if page in ["pause","reset","delete"]: return
-	var page_rect := Rect2(18,96,684,height-115)
+	if page in ["pause","reset","delete","clear_notes"]: return
+	var inset := 96+int((height-1280)*0.24) if page in ["win","preview_end"] else 96
+	var page_rect := Rect2(18,inset,684,height-inset-19)
 	if c.id=="cafe":
 		draw_style_box(Kit.box(c.edge if c.night else Color("e5c38d"),32),Rect2(page_rect.position+Vector2(0,7),page_rect.size))
 		draw_style_box(Kit.box(c.card,32),page_rect)

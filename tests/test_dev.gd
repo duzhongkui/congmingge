@@ -126,6 +126,24 @@ func cases() -> void:
 		await process_frame
 	dev.run("theme/all")
 	assert(ui.skins.owned.size()==ui.Kit.IDS.size())
+	dev.ui.year = 2028
+	dev.ui.month = 2
+	for preset in ["full","year","all","reset","last","finale"]:
+		dev.run("month/"+preset)
+		assert(dev.valid_save(dev.saved()))
+		match preset:
+			"full": assert(ui.growth.p.months["2028-02"]==29 and ui.growth.full_months("2028")==1)
+			"year": assert(ui.growth.full_months("2028")==12)
+			"all": assert(ui.growth.active_earned()==ui.growth.catalog.size())
+			"reset": assert(ui.growth.p.calendar_awards.is_empty() and ui.growth.p.earned.is_empty())
+			_:
+				assert(ui.page=="play" and ui.key.ends_with("/2028-02-29"))
+				assert(not ui.growth.p.calendar_awards.has("2028-02"))
+				ui.input_digit(ui.model.answer[ui.model.selected])
+				assert(ui.page=="win" and ui.last_result.month=="2028-02")
+				assert(ui.last_result.has("year")==(preset=="finale"))
+				ui.victory.skip()
+		await process_frame
 	dev.run("calendar/year")
 	assert(ui.growth.full_months("2026")==12)
 	dev.run("calendar/leap")
@@ -163,7 +181,8 @@ func scenarios() -> void:
 			"gallery","guide","settings","stats/1","stats/50","play","pause","reset","theme/default",
 			"theme/new","theme/some","calendar/four","calendar/five","calendar/six","calendar/start",
 			"calendar/again","calendar/almost","calendar/first","calendar/full","calendar/past",
-			"level","badge","unlock","replay","daily_last","result/1","result/2","result/3","result/many"]:
+			"level","badge","unlock","replay","daily_last","result/1","result/2","result/3","result/many",
+			"result/legend","result/record","result/month","result/year"]:
 		dev.run(id)
 		await process_frame
 		assert(dev.valid_save(dev.saved()),id)
@@ -171,6 +190,10 @@ func scenarios() -> void:
 		if id.begins_with("result/"):
 			assert(dev.rating()==3 and ui.page=="preview_end")
 			ui.victory.skip()
+			if id=="result/year": assert(ui.victory.badges.size()==13)
+			if id=="result/month": assert(ui.victory.badges.size()==1)
+			if id=="result/legend": assert(ui.victory.grid.model.n==9)
+			if id=="result/record": assert(ui.victory.r.previous_best>ui.victory.r.time)
 		if id=="current": assert(ui.key=="6-4/63" and ui.model.selected==15)
 		if id=="unlock": assert(ui.growth.p.xp==ui.growth.required_xp(8)-1)
 		if id=="replay": assert(ui.growth.p.stars.has(ui.key))
@@ -215,6 +238,7 @@ func run() -> void:
 	ui.data.intro = true
 	ui.data.lang = "zh"
 	ui.data.sound = false
+	ui.data.music = false
 	root.add_child(ui)
 	dev = ui.dev
 	backup = dev.backup

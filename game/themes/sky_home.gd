@@ -60,19 +60,16 @@ func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 		7: handheld()
 	header(White if c.night else [White,Ink,White,Ink,Ink,White,Color("543624"),Color("273541")][layout])
 
-func monthly_picture(x: int,y: int,w: int,depth: int,skin: String) -> Control:
-	var frame: Panel = h.sheet(x,y,w,depth,26,11,c.bg)
-	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	var art = h.hub.month_art(wallpaper,0,0,w,depth,skin)
-	art.reparent(frame,false)
-	return frame
+func panorama(depth: int,opacity: float,top:=0) -> void:
+	var layer = h.hub.month_art(wallpaper,0,top,720,depth,c.id,true)
+	layer.modulate.a = opacity
+	layer.feather = true
 
 func scene(file: String,depth: int,fill: Color,water: int) -> void:
 	h.backdrop.home_scene(file,depth,fill)
 	if not file: return
-	if wallpaper and layout in [0,2,4]:
-		h.hub.month_art(wallpaper,0,241+extra/10,720,water-221-extra/10,"sky")
-		return
+	if wallpaper:
+		panorama(roundi(height*0.39) if layout==1 else depth,0.59)
 	var motion := Sea.new()
 	motion.size = h.panel.size
 	motion.moving = moving
@@ -106,9 +103,8 @@ func paint(b: Button,fg: Color,bg:=Color.TRANSPARENT,r:=24,border:=Color.TRANSPA
 
 func header(ink: Color) -> void:
 	var light := ink==White
-	var total: int = h.data.games.size()
-	var title: String = L.t("进行中 %d") % total if total else h.Kit.title(c.id)
-	var cycle = h.flat(title,32,27,184,66,h.open_games if total else h.open_themes,"clock" if total else "brush",24,26)
+	var title := L.say("我的题库","My puzzles")
+	var cycle = h.flat(title,32,27,184,66,h.hub.open_library,"saved" if h.data.favorites else "bookmark",24,26)
 	paint(cycle,ink,Color(c.card,0.82) if c.night else (Color("0c477c",0.42) if light else Color(White,0.67)),33,Color(ink,0.36 if light else 0.14))
 	if h.page=="home":
 		if saved:
@@ -210,9 +206,6 @@ func sail() -> void:
 	boat.size = Vector2(263,215)
 	boat.position = Vector2(435,roundi(height*0.225)-164)
 	h.panel.add_child(boat)
-	if wallpaper:
-		boat.hide()
-		h.hub.month_art(wallpaper,426,110,266,161,"sky")
 	var frame := side+43
 	var paper = h.sheet(360-frame/2,cy-frame/2,frame,frame,33,14,c.peer if c.night else Color("9adaee"))
 	paper.pivot_offset = paper.size/2
@@ -281,8 +274,7 @@ func journal() -> void:
 	lamp.moving = moving
 	frame.add_child(lamp)
 	if wallpaper:
-		frame.hide()
-		h.hub.month_art(wallpaper,38,top,644,depth,"sky")
+		h.hub.month_art(wallpaper,38,top,644,depth,"sky",true).modulate.a = 0.71
 		h.sheet(38,top,644,depth,0,0,Color(Ink,0.3))
 	var calendar = h.flat("",38,top,644,depth,h.hub.open_daily)
 	calendar.accessibility_name = L.t("挑战日历")
@@ -359,6 +351,9 @@ func orbit() -> void:
 	const Ice := Color("d6e1ff")
 	const Navy := Color("171d4a")
 	h.backdrop.home_scene("cosmos",height,Color("0f1131"))
+	if wallpaper:
+		panorama(504,0.89,89+extra/4)
+		h.sheet(0,0,720,height,0,0,Color("0e1231",0.18))
 	brand(169,111+extra/8,382,true)
 	var cy := 515+extra/2
 	var dy := 191+extra/5
@@ -368,6 +363,7 @@ func orbit() -> void:
 	sky.center = Vector2(360,cy)
 	sky.size = h.panel.size
 	sky.active = model.n-4
+	if wallpaper: sky.track_opacity = 0.23
 	for i in 6:
 		var radius := 270 if i in [2,3] else 250
 		sky.planets.append(Vector2(360+radius*(1 if i%2 else -1),cy+dy*(i/2-1)))
@@ -384,6 +380,9 @@ func orbit() -> void:
 		var side := 124 if active else 105
 		var globe := TextureRect.new()
 		globe.texture = tex
+		if wallpaper:
+			var month := int(wallpaper.right(2)) if wallpaper.length()==7 else 0
+			globe.modulate = Color.WHITE.lerp(Color.from_hsv(month/12.0,0.55,1.0),0.24)
 		globe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		globe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		globe.size = Vector2.ONE*side
@@ -404,9 +403,7 @@ func orbit() -> void:
 	else:
 		h.home_board = Rect2(360-side/2,top,side,side)
 		var size := 346+extra/5
-		var astro: Control
-		if wallpaper: astro = monthly_picture(183,cy-159,354,243,"orbit")
-		else: astro = h.picture("art/stargazer.webp",360-size/2,cy-size/2-37,size,size)
+		var astro = h.picture("art/stargazer.webp",360-size/2,cy-size/2-37,size,size)
 		var touch = h.flat("",360-side/2,top,side,side,h.flip_orbit)
 		touch.accessibility_name = L.t("看题面")
 		if sky.moving:
@@ -430,23 +427,24 @@ func cafe() -> void:
 	h.backdrop.home_scene("",0,c.bg)
 	var top := 193+extra/6
 	if wallpaper:
-		monthly_picture(34,top+26,652,338+extra/6,"cafe")
+		h.hub.month_art(wallpaper,0,top+7,720,354,"cafe",true)
+		h.picture("art/seasons/nap.webp",0,top,720,400)
 	else:
 		h.picture("art/catnap.webp",0,top,720,400)
-		var nap := Motion.new()
-		nap.moving = moving
-		nap.strength = h.data.effects_strength
-		nap.night = c.night
-		nap.month_day = today.right(5)
-		nap.hour = h.dev.hour if h.dev.active else -1
-		nap.backdrop = c.bg
-		nap.position = Vector2(0,top)
-		nap.size = Vector2(720,400)
-		h.panel.add_child(nap)
-		var cat = h.flat("",180,top+39,390,278,nap.pet)
-		cat.accessibility_name = L.t("摸摸小猫")
-		paint(cat,brown)
-		cat.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
+	var nap := Motion.new()
+	nap.moving = moving
+	nap.strength = h.data.effects_strength
+	nap.night = c.night
+	nap.month_day = today.right(5)
+	nap.hour = 14 if wallpaper else (h.dev.hour if h.dev.active else -1)
+	nap.backdrop = c.bg
+	nap.position = Vector2(0,top)
+	nap.size = Vector2(720,400)
+	h.panel.add_child(nap)
+	var cat = h.flat("",180,top+39,390,278,nap.pet)
+	cat.accessibility_name = L.t("摸摸小猫")
+	paint(cat,brown)
+	cat.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
 	brand(44,116+extra/12,285,false,pine)
 	var reward = h.flat("Lv.%d    %d EXP" % [h.growth.level,h.growth.p.xp],429,120+extra/12,254,66,h.hub.levels,"",24)
 	paint(reward,pine,c.peer,33)
@@ -583,16 +581,11 @@ func handheld() -> void:
 	h.backdrop.home_scene("arcade_shell",height,Color("f4a531"))
 	var name_y := 116+extra/12
 	var panel_text: Color = c.ink if c.night else InkBlue
-	brand(43,name_y,275,false,panel_text)
-	for i in 3:
-		var stripe = h.sheet(337+i*21,name_y+20,15,46,4,0,[Color("ef5740"),Color("f7f3d6"),Color("23796e")][i])
-		stripe.rotation = 0.35
-	var sound = h.flat("",470,name_y-1,215,84,h.home_sound)
-	sound.accessibility_name = L.t("关闭音效" if h.data.sound else "开启音效")
-	caption("输入音效",474,name_y,112,82,24,panel_text)
-	h.sheet(598,name_y+17,84,48,24,0,Color("875928"))
-	h.sheet(600,name_y+19,80,45,23,0,Color("1a564b") if h.data.sound else Color("3d4445"))
-	h.sheet(602+(36 if h.data.sound else 0),name_y+20,41,41,21,0,Milk)
+	brand(218,name_y,284,false,panel_text)
+	for side in [-1,1]:
+		for i in 3:
+			var stripe = h.sheet(360+side*(188+i*23),name_y+20,15,43,4,0,[Color("ef5740"),Color("f7f3d6"),Color("23796e")][i])
+			stripe.rotation = 0.35
 	var top := 202+extra/9
 	var depth := 470+extra/2
 	h.picture("art/arcade_bezel.webp",35,top,650,depth)
@@ -610,7 +603,7 @@ func handheld() -> void:
 	if h.data.timer:
 		caption(timer if timer else "00:00",split,cy-35,174,71,35,InkGreen)
 	if wallpaper:
-		h.hub.month_art(wallpaper,473,cy+(49 if h.data.timer else -10),153,102,"handheld")
+		h.hub.month_art(wallpaper,473,cy+(49 if h.data.timer else -10),153,102,"handheld",true)
 	else:
 		caption("本档完成",split,cy+(56 if h.data.timer else 3),174,44,24,InkGreen)
 		caption(str(h.growth.p.stats.get("size"+str(model.n),0)),split,cy+(97 if h.data.timer else 60),174,64,36,InkGreen)
@@ -678,11 +671,11 @@ func boot_sound(button: Button) -> void:
 func draw_classic(sample,key: String,resume: bool,update: bool) -> void:
 	prepare(sample,key,resume,update)
 	if wallpaper:
-		h.hub.month_art(wallpaper,0,0,720,436,c.id)
+		h.hub.month_art(wallpaper,0,0,720,436,c.id,true)
 		h.sheet(0,0,720,436,0,0,Color(c.bg,0.7))
 	h.flat("",18,20,86,84,h.open_themes,"palette",25,40)
-	if h.data.games and h.page=="home":
-		h.flat(L.t("进行中 %d") % h.data.games.size(),111,20,178,76,h.open_games,"clock",23,25)
+	if h.page=="home":
+		h.flat(L.say("我的题库","My puzzles"),111,20,178,76,h.hub.open_library,"saved" if h.data.favorites else "bookmark",23,25)
 		if saved: h.label(L.t("已填 %s") % model.progress(),20,76,23,294,205)
 		elif h.return_game: h.flat("返回上局",294,20,205,76,h.restore_game,"undo",23,25)
 	h.flat("",512,20,88,84,h.hub.profile,"trophy",25,40)

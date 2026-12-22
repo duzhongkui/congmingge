@@ -20,6 +20,7 @@ static func routine(hour_of_day: int) -> int:
 	if hour_of_day<12: return READ
 	if hour_of_day<17: return NAP
 	return WINDOW
+var track_opacity := 0.35
 var center := Vector2.ZERO
 var planets := PackedVector2Array()
 var active := 0
@@ -58,7 +59,7 @@ func cosmos() -> void:
 		var a := TAU*i/120
 		path.append(center+Vector2(radius*cos(a),depth*1.49*sin(a)))
 	for i in range(0,120,2):
-		draw_line(path[i],path[i+1],Color("dedcff",0.35),2,true)
+		draw_line(path[i],path[i+1],Color("dedcff",track_opacity),2,true)
 	var p := planets[active]
 	var glow := sin(seconds*3.0)
 	for i in 7:

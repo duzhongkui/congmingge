@@ -96,14 +96,17 @@ func victory() -> void:
 	assert(xp-result.before_xp==result.xp)
 	assert(result.badge_xp>=10 and ui.victory.shield.visible)
 	ui.victory.transition.pause()
-	for t in [0.0,0.25,0.60,0.82,1.11,1.52,1.8]:
+	for t in [0.0,0.25,0.60,0.82,1.11,1.52,1.8,2.16,2.37,2.52,2.72,2.95]:
 		ui.victory.frame(t)
 		assert(ui.growth.p.xp==xp and ui.page=="win")
 	ui.victory.skip()
 	assert(not ui.victory.shield.visible)
 	ui.win()
 	ui.victory.details()
-	ui.results()
+	ui.victory.finished_grid()
+	ui.back_from_result()
+	assert(ui.page=="result_info" and not ui.panel.has_meta("back_to_details"))
+	ui.back_from_result()
 	assert(ui.last_result==result and ui.growth.p.xp==xp and ui.data.completed==1)
 	assert(not ui.victory.shield.visible and not ui.data.games.has(result.key))
 	assert(ui.growth.settle(result.key,s,ui.today()).is_empty())
@@ -121,7 +124,20 @@ func victory() -> void:
 	ui.growth.p.effects = false
 	finish_board()
 	assert(not ui.last_result.first_daily and ui.last_result.replay and ui.growth.p.months[ui.today().left(7)]==1)
-	assert(ui.data.completed==3 and ui.victory.time==1.8)
+	assert(ui.data.completed==3 and ui.victory.time==ui.victory.DURATION)
+	ui.home()
+
+func controls() -> void:
+	assert(ui.data.show_target and ui.data.music and is_equal_approx(ui.data.music_volume,0.4))
+	ui.settings()
+	var sliders = ui.panel.find_children("*","HSlider",false,false)
+	assert(sliders.size()==2)
+	sliders[0].value = 27
+	assert(ui.data.music and is_equal_approx(ui.data.music_volume,0.27))
+	sliders[0].value = 0
+	assert(not ui.data.music)
+	ui.toggle("music",false)
+	assert(ui.data.music and is_equal_approx(ui.data.music_volume,0.27))
 	ui.home()
 
 func media() -> void:
@@ -130,6 +146,19 @@ func media() -> void:
 	var stem = ui.music.layers[0].stream
 	assert(stem.loop and absf(stem.get_length()-160.0)<0.02)
 	ui.start("9-5/40")
+	var aids = ui.model.state.aids.duplicate()
+	var ops := {}
+	for cage in ui.model.cages:
+		ui.pick(cage[1][0])
+		assert(ui.target_label.text==ui.target_text())
+		if ui.model.fixed(ui.model.selected): assert(ui.target_label.text.begins_with("固定数字"))
+		else:
+			ops[cage[0].right(1)] = true
+			assert(cage[0].right(1) in ui.target_label.text)
+	assert(ops.size()==4 and ui.model.state.aids==aids)
+	ui.toggle_focus()
+	assert(ui.target_label.text==ui.target_text())
+	ui.toggle_focus()
 	ui.music._process(2.0)
 	assert(ui.music.in_round and ui.music.lead<0.2 and ui.music.layers[0].stream==stem)
 	ui.pause_game()
@@ -172,6 +201,7 @@ func run() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	root.add_child(ui)
+	controls()
 	opening()
 	board_controls()
 	victory()
@@ -187,6 +217,12 @@ func run() -> void:
 	ui.victory.rate()
 	ui.victory.replay()
 	ui.victory.skip()
+	assert(ui.victory.xp_label.text=="+%d EXP" % ui.victory.r.xp)
+	assert(ui.victory.items.size()==4)
+	ui.victory.show_award(1)
+	assert(ui.victory.reward_index==1)
+	ui.victory.show_award(-1)
+	assert(ui.victory.reward_index==0)
 	ui.victory.close_preview()
 	ui.dev.exit()
 	assert(ui.data.completed==3)
