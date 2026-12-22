@@ -62,16 +62,12 @@ func run() -> void:
 		ui.data.sound = false
 		ui.data.lang = "en" if en else "zh"
 		root.add_child(ui)
-		assert(ui.page=="guide")
+		assert(ui.page=="home" and not ui.data.intro)
+		ui.guide()
 		audit()
-		ui.lesson()
-		ui.demo_note()
-		ui.lesson_answer(2)
-		ui.demo_hint()
-		for digit in [2,1,3,2,3,2,3]:
-			audit()
-			ui.lesson_answer(digit)
-		assert(ui.page=="learned" and ui.data.intro)
+		ui.home()
+		ui.preferences.comfort()
+		audit()
 		for page in [ui.home,ui.stats,ui.settings,ui.swap,ui.hub.profile,ui.hub.calendar,ui.hub.rules,ui.hub.tasks,ui.hub.wardrobe,ui.hub.levels]:
 			page.call()
 			audit()
@@ -81,10 +77,6 @@ func run() -> void:
 			ui.hub.cups()
 			audit()
 			ui.home()
-		ui.beginner()
-		assert(ui.preview_key in ui.pools[3] and ui.data.games.is_empty())
-		audit()
-		ui.home()
 		audit_homes()
 		for i in range(1,ui.LEVELS.size()):
 			ui.set_level(i)
@@ -99,7 +91,16 @@ func run() -> void:
 		ui.swap()
 		assert(ui.preview_key != first and ui.preview_key in ui.pools[5])
 		ui.start(ui.preview_key)
-		assert(ui.key==ui.preview_key and ui.model.n==5)
+		assert(ui.key==ui.preview_key and ui.model.n==5 and ui.onboarding)
+		ui._process(2.0)
+		assert(ui.model.state.time==0)
+		audit()
+		ui.pick(ui.model.selected)
+		ui.toggle_pen()
+		ui.input_digit(2)
+		var old = ui.model.snapshot()
+		ui.finish_intro()
+		assert(ui.page=="play" and ui.data.intro and old==ui.model.snapshot())
 		ui.leave()
 		ui.set_level(3)
 		assert(ui.preview_key in ui.pools[6] and ui.data.games.size()==1)
@@ -135,12 +136,12 @@ func run() -> void:
 		ui.hint()
 		audit()
 		for i in ui.proof.size():
-			ui.show_hint(2,i)
+			ui.show_hint(3,i)
 			var rule = ui.proof[i].technique
 			if ui.growth.SKILLS.has(rule):
 				assert(ui.growth.p.stats.has("skill"+str(ui.growth.SKILLS[rule])))
 			audit()
-		ui.show_hint(3,ui.proof.size()-1)
+		ui.show_hint(4,ui.proof.size()-1)
 		ui.apply_hint()
 		ui.pause_game()
 		audit()
@@ -148,6 +149,7 @@ func run() -> void:
 		ui.language(true)
 		assert(L.english!=en)
 		ui.language(true)
+		ui.growth.p.effects = false
 		ui.start(ui.order["3-0"][0])
 		for i in 9:
 			if not ui.model.fixed(i):
@@ -158,7 +160,7 @@ func run() -> void:
 		ui.hub.history()
 		audit()
 		ui.quick()
-		assert(ui.page=="play" and not ui.data.wins.has(ui.key))
+		assert(ui.page=="home" and ui.data.home_size>=4)
 		ui.queue_free()
 		await process_frame
 	if problems:

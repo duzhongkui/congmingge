@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+ <g transform="translate(256 257) scale(1.23 1.07) translate(-256 -256)">
+ <path fill="white" fill-rule="evenodd" d="M119 216Q108 168 139 146Q130 50 152 50Q175 50 214 86Q256 75 298 86Q343 50 360 50Q381 50 373 146Q404 174 393 216Z M174 149a16 20 0 1 0 32 0a16 20 0 1 0-32 0M306 149a16 20 0 1 0 32 0a16 20 0 1 0-32 0M237 150H275L256 174Z"/>
+ <g fill="none" stroke="white" stroke-width="26" stroke-linecap="round">
+ <rect x="100" y="206" width="312" height="228" rx="59"/>
+ <path d="M256 208V432M106 318H406M153 376H202M177 352V400"/></g>
+ <rect x="256" y="318" width="145" height="109" rx="21" fill="white"/>
+</g></svg>

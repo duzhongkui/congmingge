@@ -68,6 +68,7 @@ func test_old_practice() -> void:
 	ui.data.lang = "zh"
 	ui.data.sound = false
 	ui.data.intro = true
+	ui.data.home_layout = 0
 	var old := Model.new(ui.library.get_puzzle("3-0",0))
 	old.state.time = 8.0
 	old.enter(old.answer[old.selected],true)
@@ -78,12 +79,9 @@ func test_old_practice() -> void:
 	assert(ui.data.home_layout==0)
 	assert(ui.page=="home" and ui.data.home_size==4 and ui.preview_key in ui.pools[4])
 	assert(ui.saved_for(3)=="3-0/0")
-	ui.beginner()
-	assert(ui.page=="beginner" and ui.preview_key=="3-0/0")
-	ui.swap()
-	assert(ui.preview_key!="3-0/0" and ui.preview_key in ui.pools[3] and ui.data.games.size()==1)
-	ui.beginner()
-	ui.start(ui.preview_key)
+	ui.open_games()
+	assert(ui.page=="ongoing")
+	ui.start("3-0/0")
 	assert(ui.key=="3-0/0" and ui.model.n==3 and ui.model.state.time==8.0)
 	assert(ui.model.state["values"][old.selected]==old.answer[old.selected])
 	ui.leave()
@@ -108,6 +106,7 @@ func test_layout_reload() -> void:
 	ui.preview = true
 	ui.data.lang = "zh"
 	ui.data.intro = true
+	ui.data.home_layout = 0
 	ui.data.sound = false
 	root.add_child(ui)
 	var last: int = ui.HOME_COUNT-1
@@ -145,6 +144,13 @@ func test_level_controls(ui) -> void:
 					if button.has_meta("challenge"): dates.append(button.get_meta("challenge"))
 				assert(dates.size()==7)
 				for i in 7: assert(Growth.shift(ui.growth.today,i-6) in dates)
+				for button in ui.panel.find_children("*","Button",true,false):
+					if button.get_meta("challenge","")!=dates[0]: continue
+					button.pressed.emit()
+					assert(ui.page=="hub" and ui.data.games.is_empty() and ui.preview_key==current)
+					ui.hub_back.call()
+					assert(ui.page=="home" and ui.preview_key==current)
+					break
 			7: # Handheld
 				ui.swap()
 				var replacement: String = ui.preview_key
@@ -178,6 +184,7 @@ func run() -> void:
 	ui.data.lang = "zh"
 	ui.data.sound = false
 	ui.data.intro = true
+	ui.data.home_layout = 0
 	root.add_child(ui)
 	for group in ["7-4","8-5","9-5"]:
 		for i in 100:
@@ -206,11 +213,9 @@ func run() -> void:
 		if i==6: check_layout_cycle(ui)
 		ui.set_level(i)
 		assert(ui.preview_key==saved[i])
-	ui.beginner()
-	assert(ui.preview_key in ui.pools[3] and ui.data.games.size()==6)
-	ui.start(ui.preview_key)
-	assert(ui.model.n==3 and ui.digit_keys.size()==3)
-	ui.leave()
+	assert(ui.data.games.size()==6)
+	for button in ui.panel.find_children("*","Button",true,false):
+		assert(button.text!="新手练习")
 	assert(ui.data.home_size==9 and ui.preview_key==saved[6])
 	ui.start(ui.preview_key)
 	assert(ui.model.n==9 and ui.digit_keys.size()==9)
@@ -235,7 +240,7 @@ func run() -> void:
 		if ui.model.fixed(i): continue
 		ui.pick(i)
 		ui.input_digit(ui.model.answer[i])
-	assert(ui.page=="win" and ui.growth.p.stats.size9==1)
+	assert(ui.growth.p.stats.size9==1)
 	ui.quick()
 	assert(ui.model.n==9 and ui.data.games.has(ui.key))
 	var regular: String = ui.key

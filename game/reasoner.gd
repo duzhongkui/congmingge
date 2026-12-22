@@ -17,6 +17,10 @@ var options := []
 var trace := []
 var subsets := [[],[],[],[]]
 var budget := 0
+# The offline ranking and lesson fixtures keep their original, stable ordering.
+var teaching := false
+var prefer_short := false
+var deductions := []
 var odd_mask := 0
 
 func _init(size_: int, groups: Array) -> void:
@@ -92,6 +96,10 @@ func step(rule: String, rank: int, src: Array, i: int, keep: int, why: String, f
 	var item := {"technique":rule,"rank":rank,"source_cells":src,"target":i,
 		"eliminate":digits[before & ~keep],"remaining":digits[masks[i]],"result":fill,"why":why,
 		"context":context}
+	if teaching and rule in ["cage_single","propagation","lock"]:
+		var g: int = owner[src[0]]
+		item.rows = options[g]
+		item.cells = cages[g][1]
 	trace.append(item)
 	return item
 
@@ -120,6 +128,8 @@ func next(v: Array) -> Array:
 	values = v
 	masks.resize(n*n)
 	options.resize(cages.size())
+	var direct := -1
+	var effort := 2*n
 	for i in n*n:
 		if v[i]:
 			masks[i] = 1 << v[i]
@@ -128,8 +138,20 @@ func next(v: Array) -> Array:
 		for j in peers[i]: m &= ~(1 << v[j])
 		masks[i] = m
 		if digits[m].size() == 1:
-			step("line_single",0,peers[i],i,m,L.t("同行和同列已经用掉了其他数字。"),digits[m][0])
-			return trace
+			if not prefer_short:
+				step("line_single",0,peers[i],i,m,L.t("同行和同列已经用掉了其他数字。"),digits[m][0])
+				return trace
+			var count := 0
+			for p in peers[i]:
+				if v[p]: count += 1
+			if count<effort:
+				effort = count
+				direct = i
+	if direct>=0:
+		var used: Array = peers[direct].filter(func(j): return v[j]!=0)
+		step("line_single",0,used,direct,masks[direct],L.t("同行和同列已经用掉了其他数字。"),digits[masks[direct]][0])
+		return trace
+	var easiest := {}
 	for g in cages.size():
 		options[g] = allowed(g,masks)
 		var bits := project(g,options[g])
@@ -137,9 +159,19 @@ func next(v: Array) -> Array:
 			var i: int = cages[g][1][k]
 			if not v[i] and digits[bits[k]].size() == 1:
 				var why := L.t("%s 区有 %d 种合法排列，此格在每种排列中都相同。") % [cages[g][0],options[g].size()]
-				step("cage_single",0,cages[g][1],i,bits[k],why,digits[bits[k]][0])
-				return trace
+				if not prefer_short:
+					step("cage_single",0,cages[g][1],i,bits[k],why,digits[bits[k]][0])
+					return trace
+				var cost: int = options[g].size()*10+cages[g][1].size()
+				if easiest.is_empty() or cost<easiest.cost:
+					easiest = {"cost":cost,"g":g,"cell":i,"before":masks[i],"why":why}
 			masks[i] = bits[k]
+	if not easiest.is_empty():
+		var i: int = easiest.cell
+		var keep: int = masks[i]
+		masks[i] = easiest.before
+		step("cage_single",0,cages[easiest.g][1],i,keep,easiest.why,digits[keep][0])
+		return trace
 	budget = 240
 	while true:
 		for i in n*n:
@@ -269,6 +301,7 @@ func line_math() -> bool:
 	return false
 
 func joint() -> bool:
+	var best := {}
 	for a in cages.size():
 		if options[a].size() < 2: continue
 		var ca: Array = cages[a][1]
@@ -295,13 +328,31 @@ func joint() -> bool:
 			var bits := project(a,good)
 			for k in ca.size():
 				if masks[ca[k]] & ~bits[k]:
-					step("joint",3,ca+cb,ca[k],bits[k],L.t("%s 区与 %s 区共享行列，排除冲突后前者剩 %d 种排列。") % [cages[a][0],cages[b][0],good.size()])
-					return true
-	return false
+					var effort := 0
+					if prefer_short:
+						for row in options[a]:
+							if not bits[k] & (1<<row[k]): effort += options[b].size()
+					if best.is_empty() or effort<best.cost:
+						best = {"a":a,"b":b,"i":ca[k],"keep":bits[k],"links":links,"count":good.size(),"cost":effort}
+					if not prefer_short: return explain_joint(best)
+	return false if best.is_empty() else explain_joint(best)
+
+func explain_joint(best: Dictionary) -> bool:
+	var left: Array = cages[best.a]
+	var right: Array = cages[best.b]
+	var entry := step("joint",3,left[1]+right[1],best.i,best.keep,L.t("%s 区与 %s 区共享行列，排除冲突后前者剩 %d 种排列。") % [left[0],right[0],best.count])
+	if teaching:
+		entry.left = left[1]
+		entry.right = right[1]
+		entry.left_rows = options[best.a]
+		entry.right_rows = options[best.b]
+		entry.links = best.links
+	return true
 
 # Empty reason means no contradiction was proved within this budget.
 func probe(domain: Array, depth: int) -> String:
 	budget -= 1
+	if teaching and depth==6: deductions = []
 	var changed := true
 	while changed:
 		changed = false
@@ -314,6 +365,8 @@ func probe(domain: Array, depth: int) -> String:
 				var i: int = cages[g][1][k]
 				if domain[i] != bits[k]:
 					domain[i] = bits[k]
+					if teaching and depth==6 and digits[bits[k]].size()==1:
+						deductions.append([i,digits[bits[k]][0],cages[g][1],cages[g][0]])
 					changed = true
 		for u in units.size():
 			var fixed := 0
@@ -328,15 +381,21 @@ func probe(domain: Array, depth: int) -> String:
 				if digits[domain[i]].size() > 1 and domain[i] & fixed:
 					domain[i] &= ~fixed
 					if not domain[i]: return location(i)+L.t("没有候选")
+					if teaching and depth==6 and digits[domain[i]].size()==1:
+						deductions.append([i,digits[domain[i]][0],units[u],line_name(u)])
 					changed = true
 	if depth > 0:
 		var i := smallest(domain)
 		if i >= 0:
+			var branches := []
 			for d in digits[domain[i]]:
 				if budget <= 0: return ""
 				var child := domain.duplicate()
 				child[i] = 1<<d
-				if probe(child,depth-1).is_empty(): return ""
+				var failure := probe(child,depth-1)
+				if failure.is_empty(): return ""
+				if teaching and depth==6: branches.append("%d → %s" % [d,failure])
+			if branches: return location(i)+" ("+", ".join(branches)+")"
 			return location(i)+L.t("所有分支均矛盾")
 	return ""
 
@@ -357,6 +416,6 @@ func contradiction() -> bool:
 		var reason := probe(domain,6)
 		if not reason.is_empty():
 			step("contradiction",4,[i],i,~(1<<d),L.t("假设此格填 %d，逐步排除后%s，故假设不成立。") % [d,reason])
+			if teaching: trace.back().deductions = deductions
 			return true
 	return false
-

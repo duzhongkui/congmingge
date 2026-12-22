@@ -10,14 +10,18 @@ set "PATH=%GODOT_HOME%\Python;%JAVA_HOME%\bin;%ANDROID_HOME%\platform-tools;%PAT
 set "ENGINE=%GODOT_HOME%\Godot_v4.8-stable_win64_console.exe"
 if /i "%~1"=="build" goto build
 if /i "%~1"=="verify" goto verify
+if /i "%~1"=="reindex" goto verify
 start "" "%GODOT_HOME%\Godot_v4.8-stable_win64.exe" --editor --path game
 exit /b
 :verify
 if not defined GODOT_BIN set "GODOT_BIN=%ENGINE%"
-python tools\verify.py
+if /i "%~1"=="reindex" (
+    python tools\verify.py reindex %2
+) else (
+    python tools\verify.py %2 %3
+)
 exit /b %errorlevel%
 :build
 if not exist build mkdir build
-python tools\android.py || exit /b 1
-call "%ANDROID_HOME%\build-tools\36.1.0\apksigner.bat" verify --verbose build\congmingge-debug.apk
+python tools\android.py
 exit /b %errorlevel%

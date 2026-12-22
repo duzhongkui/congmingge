@@ -19,7 +19,7 @@ def series(c, metric, names, goals, desc, weights):
 for i,(name,metric,desc) in enumerate(zip(
     "初识聪明格 落笔成数 初战告捷 好记性不如烂笔头 悬崖勒马 虚心求教 举一反三 精打细算 牛刀小试 渐入佳境".split(),
     "lesson digit unique note undo hint reveal combo diff2 unique".split(),
-    "完成新手教学 首次正确填数 首次解题 手动记录候选数 撤销一个错误数字 查看推理过程 完成三级提示 查看区域组合 完成普通题 完成10道不同题目".split())):
+    "完成第一局游戏 首次正确填数 首次解题 手动记录候选数 撤销一个错误数字 查看推理过程 完成三级提示 查看区域组合 完成普通题 完成10道不同题目".split())):
     add(0,name,metric,10 if i==9 else 1,desc,1)
 series(1,"unique","小试身手 数字学徒 解题新秀 百里挑一 熟能生巧 游刃有余 解题能手 千锤百炼 数字专家 思维大师 登峰造极 格界传说",
        [5,20,50,100,200,300,500,1000,1500,2000,3000,5000],"完成{}道不同题目",[1,3,6,9,13,16,20,26,30,32,39,55])
@@ -57,6 +57,15 @@ for name,metric,goal,desc,clue,w in [
     ("大满贯","badges",99,"解锁其余99枚勋章","集齐所有荣誉",60)]:
     add(9,name,metric,goal,desc,w,clue)
 assert len(out)==len({a["id"] for a in out})==100
+# Keep IDs, XP and rarity stable for old titles, medals and profile pins.
+for a in out:
+    if a["metric"] in {"size3", "diff0", "speed3x30", "speed3x60"}:
+        a["archived"] = True
+    if a["id"] == "unique_5000":
+        a.update(target=4000, description="完成4000道不同题目")
+    if a["id"] == "badges_99":
+        a.update(target=93, description="解锁其余93枚常规勋章")
+assert sum(not a.get("archived") for a in out) == 94
 for i,a in enumerate(sorted(out,key=lambda a:a["weight"])):
     r=sum(i>=t for t in [35,60,80,95])
     a.pop("weight")

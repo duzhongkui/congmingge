@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="260" viewBox="0 0 170 130">
+<defs>
+<linearGradient id="leaf" x1="0" y1="0" x2=".9" y2=".6"><stop stop-color="#2e826c"/><stop offset="1" stop-color="#97b964"/></linearGradient>
+<linearGradient id="tip" x1=".1" y1="1" x2=".9" y2="0"><stop stop-color="#e3c55d"/><stop offset="1" stop-color="#75ae7a"/></linearGradient>
+</defs>
+<g stroke="#6b895b" stroke-width="3" stroke-linecap="round" fill="none">
+<path d="M-7 142Q5 87 43 64Q83 43 110 44M42 64L67 73M18 93L21 64M6 113L48 109M46 63L61 36"/>
+</g>
+<g fill="url(#leaf)">
+<path d="M20 78C-5 67 -1 39 15 15Q51 49 20 78"/>
+<path d="M57 46Q47 13 93 6C96 23 84 46 57 46"/>
+<path d="M52 70Q95 47 118 90Q74 107 52 70"/>
+<path d="M21 108C55 82 83 109 92 122Q38 130 21 108"/>
+</g>
+<path d="M88 45Q128 8 159 45Q118 72 88 45" fill="url(#tip)"/>
+<path d="M20 78Q22 52 15 29M57 46L81 16M53 70Q86 76 105 87M22 108L77 118M89 45H144" fill="none" stroke="#f8e6aa" stroke-width="1.6" opacity=".65"/>
+<g fill="#f1ae42"><circle cx="122" cy="69" r="4"/><circle cx="133" cy="75" r="3"/><circle cx="132" cy="63" r="3"/></g>
+</svg>

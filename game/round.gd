@@ -33,7 +33,49 @@ func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 	if not state.has("automatic"):
 		state.automatic = state.notes.duplicate()
 		state.automatic.fill(0)
-	selected = max(0,state["values"].find(0))
+	selected = clampi(state.get("cursor",maxi(0,state["values"].find(0))),0,n*n-1)
+	pencil = state.get("pencil",false)
+	state.merge({"excluded":{},"strikes":{},"premises":{}})
+
+func remember() -> void:
+	state.cursor = selected
+	state.pencil = pencil
+
+func progress() -> String:
+	var blanks := 0
+	var filled := 0
+	for i in n*n:
+		if fixed(i): continue
+		blanks += 1
+		if state["values"][i]: filled += 1
+	return "%d / %d" % [filled,blanks]
+
+func dismiss(i: int,removed: Array) -> void:
+	if fixed(i) or state["values"][i]: return
+	var before := snapshot()
+	var mask := 0
+	for d in removed: mask |= 1<<d
+	for d in removed:
+		state.premises[i*10+d] = state["values"].duplicate()
+	state.excluded[i] = state.excluded.get(i,0) | mask
+	state.notes[i] &= ~mask
+	state.automatic[i] &= ~mask
+	record(before)
+
+func affected(i: int, j: int) -> bool:
+	for cell in group[i][1]:
+		if cell==j or peer(cell,j): return true
+	return false
+
+func invalidate(j: int) -> void:
+	# A proof still holds after adding or retracting unrelated later placements.
+	if state["values"][j]:
+		for code in state.premises.keys():
+			if state.premises[code][j]:
+				state.excluded[code/10] &= ~(1<<(code%10))
+				state.premises.erase(code)
+	for i in state.strikes.keys():
+		if affected(i,j): state.strikes.erase(i)
 
 func peer(i: int, j: int) -> bool:
 	return i != j and (i/n == j/n or i%n == j%n)
@@ -77,7 +119,7 @@ func conflicts(mode: int) -> Dictionary:
 	return bad
 
 func snapshot() -> Array:
-	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate()]
+	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate()]
 
 func record(before: Array) -> void:
 	if before == snapshot(): return
@@ -96,6 +138,9 @@ func history(undo: bool) -> void:
 	selected = item[2]
 	if item.size()>3: state.automatic = item[3]
 	else: state.automatic.fill(0)
+	state.excluded = item[4] if item.size()>4 else {}
+	state.strikes = item[5] if item.size()>5 else {}
+	state.premises = item[6] if item.size()>6 else {}
 
 func enter(d: int, clean: bool) -> void:
 	if fixed(selected): return
@@ -105,8 +150,11 @@ func enter(d: int, clean: bool) -> void:
 		if not v[selected]:
 			state.notes[selected] ^= 1 << d
 			state.automatic[selected] &= ~(1 << d)
+			if state.excluded.has(selected): state.excluded[selected] &= ~(1<<d)
+			state.premises.erase(selected*10+d)
 	else:
 		if d and d != v[selected] and d != answer[selected]: state.errors += 1
+		if v[selected]!=d: invalidate(selected)
 		v[selected] = d
 		state.notes[selected] = 0
 		state.automatic[selected] = 0
@@ -153,6 +201,7 @@ func auto_notes() -> void:
 	var before := snapshot()
 	var masks := candidates()
 	for i in n*n:
+		masks[i] &= ~int(state.excluded.get(i,0))
 		var manual: int = state.notes[i] & ~state.automatic[i]
 		state.automatic[i] = masks[i] & ~manual
 		state.notes[i] = manual | masks[i]
@@ -165,9 +214,8 @@ func clear_notes(all_notes: bool) -> void:
 		state.automatic[i] = 0
 	record(before)
 
-func explain() -> Array:
+func explain(teaching:=false,limit_for_test:=false,capture:=false) -> Array:
 	state.hints += 1
-	pencil = false
 	var v: Array = state["values"]
 	for i in n*n:
 		if v[i] and v[i] != answer[i]:
@@ -175,7 +223,9 @@ func explain() -> Array:
 				"why":L.t("此格与唯一解不符。可以先擦除，再从区域条件推导。"),"result":0,"eliminate":[]}]
 	if v == answer: return []
 	var engine = preload("res://reasoner.gd").new(n,cages)
-	var proof: Array = engine.next(v)
+	engine.teaching = teaching or capture
+	engine.prefer_short = teaching
+	var proof: Array = [] if limit_for_test else engine.next(v)
 	if proof.is_empty() or not proof.back().result:
 		# An unfinished search is not a proof. Mark any answer lookup explicitly.
 		var i := v.find(0)

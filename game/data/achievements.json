@@ -5,7 +5,7 @@
     "category": "初入格界",
     "metric": "lesson",
     "target": 1,
-    "description": "完成新手教学",
+    "description": "完成第一局游戏",
     "secret": "",
     "rarity": 0,
     "xp": 10
@@ -235,8 +235,8 @@
     "name": "格界传说",
     "category": "解题达人",
     "metric": "unique",
-    "target": 5000,
-    "description": "完成5000道不同题目",
+    "target": 4000,
+    "description": "完成4000道不同题目",
     "secret": "",
     "rarity": 4,
     "xp": 300
@@ -249,6 +249,7 @@
     "target": 1,
     "description": "完成1道不同的3×3题目",
     "secret": "",
+    "archived": true,
     "rarity": 0,
     "xp": 10
   },
@@ -260,6 +261,7 @@
     "target": 50,
     "description": "完成50道不同的3×3题目",
     "secret": "",
+    "archived": true,
     "rarity": 1,
     "xp": 25
   },
@@ -271,6 +273,7 @@
     "target": 500,
     "description": "完成500道不同的3×3题目",
     "secret": "",
+    "archived": true,
     "rarity": 3,
     "xp": 100
   },
@@ -381,6 +384,7 @@
     "target": 20,
     "description": "完成20道不同的入门题",
     "secret": "",
+    "archived": true,
     "rarity": 0,
     "xp": 10
   },
@@ -733,6 +737,7 @@
     "target": 1,
     "description": "首次挑战3×3，无辅助在60秒内解出",
     "secret": "",
+    "archived": true,
     "rarity": 0,
     "xp": 10
   },
@@ -744,6 +749,7 @@
     "target": 1,
     "description": "首次挑战3×3，无辅助在30秒内解出",
     "secret": "",
+    "archived": true,
     "rarity": 1,
     "xp": 25
   },
@@ -1093,8 +1099,8 @@
     "name": "大满贯",
     "category": "隐藏成就",
     "metric": "badges",
-    "target": 99,
-    "description": "解锁其余99枚勋章",
+    "target": 93,
+    "description": "解锁其余93枚常规勋章",
     "secret": "集齐所有荣誉",
     "rarity": 4,
     "xp": 300

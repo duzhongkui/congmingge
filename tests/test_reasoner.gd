@@ -38,7 +38,7 @@ func _init() -> void:
 			for j in randi_range(0,cells.size()-1):
 				m.state["values"][cells[j]] = m.answer[cells[j]]
 			var before = m.snapshot()
-			var trace = m.explain()
+			var trace = m.explain(true)
 			assert(m.snapshot() == before)
 			assert(m.state.hints == 1)
 			for s in trace:
@@ -55,4 +55,3 @@ func _init() -> void:
 	assert(trials == 5300)
 	print("PASS reordered play ",trials," fallback ",lookups)
 	quit()
-

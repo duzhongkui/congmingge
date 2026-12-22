@@ -25,6 +25,8 @@ func render() -> void:
 	await snap("gallery")
 	for k in ui.Kit.IDS:
 		ui.gallery.try_skin(k)
+		await snap("try-home-"+k)
+		ui.gallery.play_preview()
 		if k=="sky":
 			ui.gallery.enter(3)
 			await snap("conflict")

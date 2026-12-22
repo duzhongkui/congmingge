@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为什么这里不能填 5？ · 晴格漫游</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#c9ebff,#f1f7fa 56%);min-height:100vh;display:grid;place-items:center;color:#17385a;font:16px/1.55 "Microsoft YaHei UI",system-ui,sans-serif}
+main{width:min(100%,470px);padding:18px 16px 24px}
+header,nav,.meta{display:flex;align-items:center;justify-content:space-between}
+header{font-size:13px;color:#3f6284;letter-spacing:.4px}
+h1{font-size:clamp(21px,6.2vw,27px);margin:7px 0 14px;letter-spacing:.5px}
+.view,article{background:white;border-radius:21px;padding:15px;box-shadow:0 4px 12px #24456b10}
+svg{width:100%;display:block}
+small{display:block;text-align:center;font-size:13px;margin-top:8px;color:#466582}
+article{margin-top:12px;padding:16px 18px}
+h2{font-size:18px;margin:0;color:#17385a}
+#count{color:#326388;font-size:14px}
+#formula{font-size:21px;line-height:1.35;text-align:center;color:#145795;font-weight:bold;margin-top:12px;padding:11px 2px;background:#edf6ff;border-radius:13px}
+#desc{margin:12px 0 15px;min-height:4.65em}
+b{color:#0d60b3}em{font-style:normal;font-weight:bold;color:#b5442b}
+button{font:inherit;border:0;border-radius:14px;background:#e2effc;color:#164778;padding:11px 12px;min-height:46px;cursor:pointer}
+nav{gap:10px}button:disabled{opacity:.46;cursor:default}#next{background:#1267bb;color:white;flex:1;font-weight:bold}#prev{width:30%}
+#bar{display:flex;gap:6px;margin-bottom:14px}#bar i{flex:1;height:4px;border-radius:4px;background:#deebf5}#bar i.on{background:#3688d9}
+@media(max-height:720px){main{padding-block:9px}.view{padding:10px}article{padding:13px}#desc{font-size:15px}h1{margin:3px 0 7px}}
+</style>
+<main>
+<header><span>晴格漫游　·　6 × 6</span><span>推理 2 / 10　跨区域推理</span></header>
+<h1>为什么黄格不能填 5？</h1>
+<div class="view">
+<svg viewBox="-31 -24 454 241" role="img" aria-label="棋盘局部，第 2 至 4 行。第 3 行第 1 列是 3，第 4 列为黄色目标格。"></svg>
+<small id="caption"></small>
+</div>
+<article>
+<div id="bar"></div>
+<div aria-live="polite">
+<div class="meta"><h2></h2><span id="count"></span></div>
+<div id="formula"></div>
+<p id="desc"></p>
+</div>
+<nav><button id="prev">上一步</button><button id="next">下一步</button></nav>
+</article>
+</main>
+<script>
+const frames=[
+ ['看右边的 9+','9 − 5 = 4','假设黄格填 <b>5</b>，蓝色两格加起来就得是 4。它们在同一列，不能都填 2，所以只能一个填 <b>1</b>，一个填 <b>3</b>。','蓝色两格在第 5 列，不能重复','哪一格填 1？'],
+ ['第 3 行已有一个 3','3 + 5 + 1 = 9','第 3 行最左边已经有 <b>3</b>。黄格右边不能再填 3，只能填 <b>1</b>。这样，第 3 行就用掉了 3、5、1。','第 5 列上面填 3，下面填 1','再看左边的 30×'],
+ ['30× 区的 5 只能放在下方','30 ÷ 5 = 6','三个数乘出 30，只有 1 × 5 × 6 和 2 × 3 × 5，都要用 <b>5</b>。黄格占了第 3 行的 5，蓝框里的 5 就只能放在下面。','两个问号都在第 3 行，相乘必须等于 6','哪两个数能乘出 6？'],
+ ['两种乘法都行不通','<em>1</em> × 6　或　2 × <em>3</em>','两个问号若填 1 和 6，就会<em>重复右边的 1</em>。若填 2 和 3，就会<em>重复最左边的 3</em>。交换顺序也一样。','红圈标出了第 3 行已经用过的 1 和 3','回到原题'],
+ ['划掉黄格中的 5','剩下 1、2、4、6','假设填 5 会让左边的 30× 无解，所以第 3 行第 4 列可以<em>排除 5</em>。刚才试填的数字全部撤回，这一步还不能确定答案。','这里只排除一个候选数','再看一遍']
+]
+const $=id=>document.getElementById(id)
+let step=0
+function draw(){
+ const [title,formula,desc,cap,next]=frames[step]
+ document.querySelector('h2').textContent=title
+ $('count').textContent=(step+1)+' / '+frames.length
+ $('formula').innerHTML=formula;$('desc').innerHTML=desc;$('caption').textContent=cap;$('next').textContent=next;$('prev').disabled=step===0
+ $('bar').innerHTML=frames.map((_,j)=>'<i class="'+(j<=step?'on':'')+'"></i>').join('')
+ let g=''
+ const t=(x,y,s,fs=15,color='#345573',b=600)=>g+='<text x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="central" fill="'+color+'" font-size="'+fs+'" font-weight="'+b+'">'+s+'</text>'
+ const line=(a,b,w,col)=>g+='<path d="M'+a+' '+b+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round" fill="none"/>'
+ const cell=(i,j,color)=>g+='<rect x="'+70*i+'" y="'+70*j+'" width="70" height="70" fill="'+color+'"/>'
+ const ring=(i,j,color)=>g+='<circle cx="'+(70*i+35)+'" cy="'+(70*j+37)+'" r="25" stroke="'+color+'" stroke-width="3.2" fill="none"/>'
+ const num=(i,j,n,col='#195e9f')=>t(70*i+35,70*j+37,n,31,col,700)
+ for(let i=0;i<6;i++) t(35+i*70,-13,i+1,15,'#557796')
+ for(let j=0;j<3;j++) t(-16,35+j*70,j+2,16,j===1?'#144f88':'#557796')
+ for(let j=0;j<3;j++) for(let i=0;i<6;i++)cell(i,j,j===1?'#eff6fc':'#f6f8fa')
+ for(const [i,j] of [[1,1],[2,1],[1,2]]) cell(i,j,step>=2&&step<=3?'#cce9ff':'#eaf3f8')
+ for(const [i,j] of [[4,0],[4,1]]) cell(i,j,step<2?'#cce9ff':'#eaf3f8')
+ cell(3,1,'#ffe3a8');cell(0,1,'#fff')
+ for(let i=0;i<7;i++)line(i*70+' 0','v210',1.5,'#adbed0')
+ for(let j=0;j<4;j++)line('0 '+j*70,'h420',1.5,'#adbed0')
+ const blue='#1766ae', gray='#95a9be', ink='#294b68'
+ line('0 0','v210 M420 0v210 M140 0v70 M210 0v210 M280 140v70 M350 0v210 M0 70h280 M0 140h70 M140 140h210 M70 70v140 M140 140v70',3,gray)
+ line('0 70','h70v70H0Z',3,ink)
+ line('70 70','h140v70h-70v70H70Z',4,step===2||step===3?blue:ink)
+ line('280 0','h70v140H210V70h70Z',4,step<2?blue:ink)
+ g+='<rect x="215" y="75" width="60" height="60" rx="4" fill="none" stroke="#d08320" stroke-width="2.6"/>'
+ t(91,84,'30×',15,ink);t(298,14,'9+',15,ink)
+ num(0,1,3,ink)
+ if(step<4){num(3,1,5,'#955106');t(245,85,'假设',10,'#955106')}
+ if(step===0){t(315,40,'1 或 3',16,blue);t(315,105,'1 或 3',16,blue)}
+ if(step>0&&step<4){num(4,0,3);num(4,1,1)}
+ if(step===1)ring(0,1,blue)
+ if(step===2||step===3){num(1,2,5);t(105,112,'?',27,blue);t(175,107,'?',27,blue)}
+ if(step===3){ring(0,1,'#c34330');ring(4,1,'#c34330')}
+ if(step===4){
+  for(const d of [1,2,4,5,6])t(228+(d-1)%3*17,d<4?93:117,d,17,d===5?'#b42e21':ink)
+  line('236 117','h18',3,'#b42e21')
+ }
+ document.querySelector('svg').innerHTML=g
+}
+$('prev').onclick=()=>{step=Math.max(step-1,0);draw()}
+$('next').onclick=()=>{step=(step+1)%frames.length;draw()}
+document.onkeydown=e=>{if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()}
+draw()
+</script>
+</html>

@@ -12,13 +12,20 @@ const COLORS := ["#607389","#21805b","#3467a4","#7750a4","#a06613"]
 const Seal = preload("res://progression/calendar_badge.gd")
 var section := 0
 var from_home := false
-const FONTS := ["经典","加粗","等宽"]
+const MonthArt = preload("res://progression/month_art.gd")
+const Calendar = preload("res://progression/calendar.gd")
+const Weekly = preload("res://progression/weekly.gd")
+const FONTS := ["经典","加粗","等宽","清圆"]
+var journal
+var weekly
 const TROPHIES := ["未获得","铜杯","银杯","金杯","钻石杯"]
 
 func _init(host, growth) -> void:
 	h = host
 	g = growth
 	p = g.p
+	journal = Calendar.new(h)
+	weekly = Weekly.new(h)
 	for a in g.catalog:
 		if not a.category in categories: categories.append(a.category)
 
@@ -30,18 +37,50 @@ func page(title: String, back: Callable) -> void:
 	h.heading(title,back)
 	h.hub_back = back
 
+func begin_list(top:=100, bottom:=20) -> ScrollContainer:
+	var area := ScrollContainer.new()
+	area.position.y = top
+	area.size = Vector2(720,h.panel_height()-top-bottom)
+	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	area.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	area.scroll_deadzone = 9
+	h.panel.add_child(area)
+	return area
+
+# Rows use the same components and logical 720px canvas as full screens.
+func end_list(area: ScrollContainer, height: int, offset:=0) -> void:
+	var body := Control.new()
+	body.custom_minimum_size = Vector2(720,height+26)
+	body.mouse_filter = Control.MOUSE_FILTER_PASS
+	area.add_child(body)
+	for child in h.panel.get_children().slice(area.get_index()+1):
+		child.reparent(body,false)
+	if offset>0: area.set_deferred("scroll_vertical",offset)
+
+func achievements_title() -> String:
+	return "%s  %d / %d" % [L.t("成就"),g.active_earned(),g.catalog.size()]
+
 func profile() -> void:
-	g.roll(Time.get_date_string_from_system())
+	g.roll(h.today())
 	from_home = false
 	page("成就中心",h.home)
 	h.sheet(39,113,642,210,36,0,h.colors.peer)
-	emblem(h.panel,9,4,62,136,112)
-	h.label("Lv.%d   %s" % [g.level,g.title()],132,67,34,180,467)
+	if g.level>=50 and p.frame:
+		h.sheet(52,113,160,160,80,0,Color("d79533"))
+		h.sheet(57,118,150,150,75,0,h.colors.card)
+		for i in 7:
+			for side in [-1,1]:
+				var pt := Vector2(132,193)+Vector2.from_angle(PI/2+side*(0.3+i*0.27))*75
+				h.sheet(pt.x-5,pt.y-5,11,11,6,0,Color("ffd874"))
+		h.picture("icons/star.svg",114,102,36,36).modulate = Color("edb33b")
+	if h.colors.id in h.Kit.HOMES: h.mascot(59,129,146,122)
+	else: emblem(h.panel,9,4,78,136,112)
+	h.label("Lv.%d   %s" % [g.level,g.title()],131,67,33,212,439)
 	var xp := L.t("已满级") if g.level==100 else "%d / %d EXP" % [g.progress,50+20*g.level]
-	h.label(xp,201,51,25,180,467)
-	h.sheet(76,270,568,14,7,0,h.colors.card)
+	h.label(xp,201,51,25,212,439)
+	h.sheet(76,278,568,14,7,0,h.colors.card)
 	var progress: float = 1.0 if g.level==100 else float(g.progress)/(50+20*g.level)
-	if progress: h.sheet(76,270,568*progress,14,7,0,h.colors.key)
+	if progress: h.sheet(76,278,568*progress,14,7,0,h.colors.key)
 	h.flat("",39,113,642,210,levels).accessibility_name = L.t("等级奖励")
 	for i in 3:
 		var b = h.flat(["成就","收藏","统计"][i],48+i*208,345,208,80,select_section.bind(i),"",30)
@@ -50,46 +89,101 @@ func profile() -> void:
 			h.sheet(117+i*208,418,70,6,3,0,h.colors.key)
 	var links: Array
 	if section==0:
-		h.label(L.t("成就 %d / 100") % p.earned.size(),455,70,31)
+		h.label(achievements_title(),445,70,31)
 		for i in 3:
 			var x := 53+i*208
-			if i<p.pins.size():
+			mount(x+96,591,147)
+			if i<p.pins.size() and g.by_id.has(p.pins[i]):
 				var a = g.by_id[p.pins[i]]
-				emblem(h.panel,categories.find(a.category),int(a.rarity),x+38,542,116)
-				h.label(a.name,665,76,23,x,192)
-				h.flat("",x,526,192,211,detail.bind(a,true)).accessibility_name = L.t(a.name)
+				emblem(h.panel,categories.find(a.category),int(a.rarity),x+38,530,116)
+				h.label(a.name,653,76,23,x,192)
+				h.flat("",x,514,192,211,detail.bind(a,true)).accessibility_name = L.t(a.name)
 			else:
-				emblem(h.panel,i,0,x+42,542,108)
-				h.label("未获得",659,61,23,x,192)
-		links = [["成就勋章","badge",achievements],["每日任务","check",tasks],["成长规则","list",rules]]
+				emblem(h.panel,i,0,x+42,530,108)
+				h.label("未获得",647,61,23,x,192)
+		links = [["成就勋章","badge",achievements],["每日任务","check",tasks],["等级奖励","trophy",levels],["成长规则","list",rules],["推理精选","bulb",h.practice]]
 	elif section==1:
 		var year: int = int(g.today.left(4))
+		mount(360,550,202)
 		seal(year,0,272,462,176)
-		h.label(L.t("年度进度 %d / 12") % g.full_months(str(year)),655,68,28)
-		links = [["全勤徽章","trophy",cups],["挑战日历","date",calendar],["显示与动效","brush",wardrobe]]
+		h.label(L.t("年度进度 %d / 12") % g.full_months(str(year)),646,68,28)
+		links = [["全勤徽章","trophy",cups],["挑战日历","date",calendar],[L.say("题目收藏","Saved puzzles"),"star",favorites],["显示与动效","brush",wardrobe]]
 	else:
-		h.sheet(44,484,632,228,32,0,h.colors.peer)
-		h.label(L.t("通关 %d / %d    星星 %d\n连续 %d 天    最长 %d 天\n游玩 %.1f 小时") % [p.stars.size(),g.slots.size(),p.stats.get("stars",0),g.run_length(p.active),p.stats.get("streak",0),p.seconds/3600],488,212,27)
-		links = [["游戏统计","stats",h.stats],["近期战绩","clock",history],["进行中的对局","play",h.ongoing.bind(0)]]
-	var bottom := int(h.panel.size.y)-124
-	for i in 3:
-		var y := 756+i*int((bottom-756)/3.0)
+		h.sheet(44,469,632,225,32,0,h.colors.peer)
+		if h.colors.id=="cafe": h.sheet(278,457,151,25,4,0,Color("f3b760",0.65)).rotation = -0.045
+		h.label(L.say("已解出 %d 题  ·  累计通关 %d 局","Unique puzzles %d  ·  Wins %d") % [p.stars.size(),h.data.completed],486,62,29)
+		h.label(L.say("本月解题 %d 天  ·  每日挑战 %d 天","Days this month %d  ·  Daily puzzles %d") % [active_days(),h.data.days.size()],548,60,26)
+		h.label(independent_title(),608,62,26)
+		links = [["游戏统计","stats",stats],["近期战绩","clock",history],[L.say("每周解题报告","Weekly report"),"date",weekly.open],["进行中的对局","play",h.ongoing.bind(0)]]
+	var step := clampi((h.panel_height()-755)/links.size(),86,136)
+	for i in links.size():
+		var y: int = 729+i*step
 		h.sheet(68,y,584,2,1,0,h.colors.edge)
-		h.flat(links[i][0],48,y,624,102,links[i][2],links[i][1],28,34)
-	h.flat("推理精选",164,bottom,392,88,h.practice,"bulb")
+		h.flat(links[i][0],48,y,624,step,links[i][2],links[i][1],28,34)
 
 func select_section(i: int) -> void:
 	section = i
 	profile()
 
+func reward_list() -> Array:
+	var entries := []
+	for k in h.Kit.IDS:
+		var lv: int = h.Kit.META[k][5]
+		if lv<2: continue
+		entries.append({"lv":lv,"name":h.Kit.title(k),"got":g.level>=lv or h.skins.owned.has(k),"skin":k})
+	for lv in g.EXTRAS:
+		entries.append({"lv":lv,"name":g.extra(lv),"got":g.level>=lv,"skin":""})
+	entries.sort_custom(func(a,b): return a.lv<b.lv)
+	return entries
+
+func next_reward() -> String:
+	for item in reward_list():
+		if not item.got:
+			return L.say("还差 %d EXP 解锁%s","%d XP to %s") % [maxi(0,g.required_xp(item.lv)-p.xp),item.name]
+	return L.t("已满级")
+
 func levels() -> void:
 	page(L.t("等级奖励"),profile)
+	h.sheet(40,102,640,126,28,0,h.colors.peer)
+	h.label("Lv.%d  ·  %d EXP" % [g.level,p.xp],107,51,28)
+	h.label(next_reward(),162,54,26)
+	var area := begin_list(252)
+	var top := 0
+	for item in reward_list():
+		h.sheet(41,top,638,91,22,0,h.colors.card)
+		h.label("Lv.%d" % item.lv,top,91,26,57,105)
+		h.label(item.name,top,91,28,165,285)
+		var need: int = g.required_xp(item.lv)-p.xp
+		h.label(L.t("已达成") if item.got else "%d EXP" % need,top,91,24,468,163).add_theme_color_override("font_color",h.colors.key if item.got else h.colors.soft)
+		if item.skin or item.lv<100:
+			var open_reward: Callable = h.gallery.reward.bind(item.skin,levels) if item.skin else wardrobe
+			h.flat("",40,top,640,92,open_reward).accessibility_name = item.name
+		top += 104
+	h.label(L.say("各级称号","Level titles"),top,78,28)
+	top += 78
 	for i in g.STEPS.size():
-		if i%2==0: h.sheet(38,108+i*75,644,71,19,0,h.colors.peer)
+		if i%2==0: h.sheet(38,top,644,70,19,0,h.colors.peer)
 		var lv: int = g.STEPS[i]
-		var need := (lv-1)*(50+10*lv)
-		h.label("Lv.%d   %s    ·    %d EXP   %s" % [lv,L.t(g.TITLES[i]),need,L.t("已达成") if lv<=g.level else ""],112+i*75,64,28)
-	h.menu(L.t("显示与动效"),h.panel_height()-150,wardrobe)
+		h.label("Lv.%d   %s   ·   %d EXP   %s" % [lv,L.t(g.TITLES[i]),g.required_xp(lv),L.t("已达成") if lv<=g.level else ""],top,70,26)
+		top += 76
+	end_list(area,top)
+
+func mount(cx: int,cy: int,side: int) -> void:
+	var x := cx-side/2
+	var y: int = cy-side/2
+	match h.colors.id:
+		"cafe":
+			h.sheet(x,y,side,side,27,3,h.colors.peer)
+			h.sheet(x+side/4,y-5,side/2,18,3,0,Color("ffc35b",0.70)).rotation = -0.06
+		"orbit":
+			h.sheet(x,y,side,side,side/2,0,h.colors.peer)
+			for j in 3:
+				var star = h.picture("icons/star.svg",x+side-23+j*9,y+2+j*28,20-j*4,20-j*4)
+				star.modulate = h.colors.key
+		"handheld":
+			h.sheet(x-4,y-5,side+8,side+9,13,0,h.colors.key)
+			h.sheet(x+6,y+5,side-12,side-23,8,0,h.colors.peer)
+			for j in 7: h.sheet(cx-42+j*13,y+side-12,7,12,1,0,Color("f5bd53"))
 
 func emblem(parent: Control, kind: int, tier: int, x: int, y: int, side: int, cup:=false) -> void:
 	var icon = Medal.new(kind,tier,cup)
@@ -119,14 +213,19 @@ func cups(year:=0) -> void:
 	for i in 12:
 		var month := "%04d-%02d" % [year,i+1]
 		var x := 49+i%3*210
-		var y := 264+i/3*slot
+		var y: int = 264+i/3*slot
 		var count: int = p.months.get(month,0)
 		var tier := 4 if p.calendar_awards.has(month) else mini(count/7,3)
-		seal(year,i+1,x+28,y,144)
-		var caption := L.t("月度全勤") if tier==4 else ("%d / %d" % [count,g.month_size(month)])
+		if tier==4:
+			month_art(month,x+2,y+2,196,97)
+			seal(year,i+1,x+60,y+63,80)
+		else:
+			mount(x+100,y+71,141)
+			seal(year,i+1,x+34,y+5,132)
+		var caption := MonthArt.title(month) if tier==4 else ("%d / %d" % [count,g.month_size(month)])
 		if tier and tier<4: emblem(h.panel,0,tier,x+9,y+145,36,true)
 		h.label(caption,y+143,47,23,x,200)
-		var hit = h.flat("",x,y,200,slot,calendar.bind(month))
+		var hit = h.flat("",x,y,200,slot,journal.collection.bind(month,cups.bind(year)))
 		hit.accessibility_name = month
 		hit.disabled = month>g.today.left(7)
 		hit.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
@@ -134,7 +233,7 @@ func cups(year:=0) -> void:
 
 func rules() -> void:
 	page(L.t("成长规则"),profile)
-	h.reading(L.t("通关获得一星。零错误、无辅助各加一星，按同一局的最好星级收集。\n\n推理提示、自动笔记、区域组合、检查答案和即时纠错计为辅助。手动笔记、自动清理、暂停和撤销不影响无辅助。撤销不会消除错误。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重复解题只得 10%，每日上限 50 EXP。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章，集齐同一年 12 枚获得年度大师。检测到日期回退时暂停日期奖励。"),136,1000)
+	h.reading(L.t("通关、零错误、独立解题各得一星，保留单局最高星级。\n\n笔记、区域组合、观察方向和尝试方法保留独立解题星。详细推理、查看结论、检查答案和即时纠错影响此星。任何检查模式都会记录错填，撤销不清除错误。\n\n无辅助任务、竞速和无辅助技巧勋章要求不使用自动笔记、区域组合或任何提示及答案检查。心算还要求不做手写笔记。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重复解题只得 10%，每日上限 50 EXP。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章，集齐同一年 12 枚获得年度大师。检测到日期回退时暂停日期奖励。"),136,1000)
 
 func badge_button(a, x: int, y: int, w: int, action: Callable) -> void:
 	var b = h.btn(L.t(a.name),x,y,w,action,80,true,17 if L.english and w<250 else 23)
@@ -148,21 +247,25 @@ func badge_button(a, x: int, y: int, w: int, action: Callable) -> void:
 	emblem(b,categories.find(a.category),int(a.rarity),3,14,51)
 
 func achievements() -> void:
-	page(L.t("成就 %d / 100") % p.earned.size(),profile)
+	page(achievements_title(),profile)
 	for i in categories.size():
 		h.btn(categories[i],30+i%5*133,105+i/5*80,126,select_tab.bind(i),69,tab==i,22)
 	var entries: Array = g.catalog.filter(func(a): return a.category==categories[tab])
+	for old in g.archived:
+		if old.category==categories[tab] and p.earned.has(old.id): entries.append(old)
 	for i in entries.size():
 		var a = entries[i]
 		var got: bool = p.earned.has(a.id)
 		var x := 32+i%2*331
-		var y := 281+i/2*142
+		var y: int = 281+i/2*142
 		h.sheet(x,y-2,322,134,22,0,h.colors.peer)
 		if got: badge_button(a,x,y,322,detail.bind(a,false))
 		else: h.btn(L.t("？  隐藏成就") if a.secret else a.name,x,y,322,detail.bind(a,false),80,false,25)
 		var status: String = L.t(a.secret) if a.secret and not got else "%d / %d" % [mini(p.stats.get(a.metric,0),int(a.target)),a.target]
-		h.label(rarity(int(a.rarity))+"  "+(L.t("已获得") if got else status),y+80,49,22,x,322)
-	h.label(L.t("点勋章查看条件、佩戴称号或展示"),h.panel_height()-82,56,25)
+		if a.get("archived",false): status = L.say("已归档","Archived")
+		elif got: status = L.t("已获得")
+		h.label(rarity(int(a.rarity))+"  "+status,y+80,49,22,x,322)
+	h.label(L.t("点勋章查看条件、佩戴称号或展示"),min(1141,h.panel_height()-74),56,25)
 
 func select_tab(i: int) -> void:
 	tab = i
@@ -177,6 +280,8 @@ func detail(a, from_profile: bool) -> void:
 	if not hidden: emblem(h.panel,categories.find(a.category),int(a.rarity),274,96,172)
 	h.label(rarity(int(a.rarity))+L.t("勋章   ·   +%d EXP") % a.xp,280)
 	h.label(a.secret if hidden else a.description,360,116,32)
+	if not hidden and (a.metric in ["mental","solo","practice"] or a.metric.begins_with("speed") or a.metric.begins_with("skill")):
+		h.label("无辅助要求不使用自动笔记、区域组合、提示和答案检查。",581,76,23,61,598)
 	if not got:
 		if not hidden: h.label(L.t("进度 %d / %d") % [p.stats.get(a.metric,0),a.target],480)
 		return
@@ -200,83 +305,267 @@ func pin(id: String) -> void:
 
 func wardrobe() -> void:
 	page("显示与动效",profile)
-	h.sheet(42,161,636,278,28,0,h.colors.peer)
-	h.label("数字",180)
-	h.label("等级 3 / 8",247,56,24)
+	h.sheet(42,129,636,285,28,0,h.colors.peer)
+	h.label("数字",146)
 	for i in FONTS.size():
-		var b = h.btn(FONTS[i],60+i*202,324,194,equip.bind("font",i),80,p.font==i,26)
-		b.disabled = g.level<[1,3,8][i]
-	h.menu(L.t("界面动效") + "    " + L.t("开" if p.effects else "关"),535,equip.bind("effects",not p.effects))
-	h.menu("主题馆",int(h.panel.size.y)-155,h.gallery.open.bind(wardrobe),true)
+		var title := L.say("清圆","Rounded") if i==3 else L.t(FONTS[i])
+		var b = h.btn(title,60+i*152,245,145,equip.bind("font",i),80,p.font==i,24)
+		var lv: int = g.FONTS[i]
+		b.disabled = g.level<lv
+		h.label("Lv.%d" % lv,334,50,23,60+i*152,145)
+	for i in 3:
+		var key: String = ["effects","confetti","frame"][i]
+		var lv: int = [1,15,50][i]
+		var title: String = L.t("界面动效") if i==0 else g.extra(lv)
+		var state: String = L.t("开" if p[key] else "关") if g.level>=lv else "Lv.%d" % lv
+		h.menu(title+"    "+state,469+114*i,equip.bind(key,not p[key])).disabled = g.level<lv
+	h.menu("主题馆",872,h.gallery.open.bind(wardrobe),true)
+	if h.data.wallpaper: h.menu(L.say("恢复首页默认场景","Restore home scene"),987,wallpaper.bind("",wardrobe))
 
 func equip(k: String, v) -> void:
 	p[k] = v
+	if k=="effects" and v and h.data.effects_strength<=0: h.data.effects_strength = 1.0
 	h.persist()
 	wardrobe()
 
-func history(start:=0) -> void:
+func active_days() -> int:
+	var count := 0
+	for date in p.active:
+		if date.left(7)==g.today.left(7): count += 1
+	return count
+
+func independent_title() -> String:
+	var highest: String = L.t(h.LEVELS[p.independent_size-3]) if p.independent_size else "—"
+	return L.say("独立解题最高难度  ·  ","Highest solved independently  ·  ")+highest
+
+func stats(regular_only:=false) -> void:
+	g.roll(h.today())
+	page("游戏统计",profile)
+	h.sheet(38,105,644,238,30,0,h.colors.peer)
+	h.label(L.say("本月解题 %d 天","Days played this month  ·  %d") % active_days(),114,67,34)
+	h.label(independent_title(),181,54,27)
+	var metrics := [L.say("累计通关","Total wins"),L.say("已解题目","Unique puzzles"),L.t("每日挑战")]
+	var values := [h.data.completed,p.stars.size(),h.data.days.size()]
+	for i in 3:
+		h.label(metrics[i],242,42,22,52+i*205,200)
+		h.label(str(values[i])+(L.say(" 天"," day" if values[i]==1 else " days") if i==2 else ""),285,48,28,52+i*205,200)
+	var area := begin_list(366)
+	var scope: Dictionary = p.regular_stars if regular_only else p.stars
+	var counts := {}
+	for id in scope:
+		var n := int(id[0])
+		if not counts.has(n): counts[n] = [0,0]
+		counts[n][0] += 1
+		counts[n][1] += int(scope[id]==3)
+	var first := 3 if counts.has(3) else 4
+	var depth := clampi((h.panel_height()-712)/(10-first),69,110)
+	var columns := [L.say("棋盘","Board"),L.say("已解","Solved"),L.say("三星","3 stars"),L.say("首次通关","First win")]
+	var left := [43,230,340,465]
+	var widths := [184,103,115,210]
+	for j in 4: h.label(columns[j],0,54,23,left[j],widths[j])
+	var y: int = 60
+	for n in range(first,10):
+		var count: Array = counts.get(n,[0,0])
+		var date: String = p.first_sizes.get(str(n),"")
+		if count[0] and not date: date = L.t("已达成")
+		if n%2==0: h.sheet(38,y,644,depth-2,17,0,h.colors.peer)
+		var title := L.say("旧版","Legacy") if n==3 else L.t(h.LEVELS[n-3])
+		var entries := [title+"  %d×%d" % [n,n],str(count[0]),str(count[1]),date if date else "—"]
+		for j in 4: h.label(entries[j],y,depth,25,left[j],widths[j])
+		y += depth
+	var source := L.say("已解、三星仅统计普通题","Solved and 3 stars · Regular puzzles only") if regular_only else L.say("含普通题与每日挑战，同题只计一次","Regular and daily puzzles · Replays count once")
+	h.flat(source,40,y+4,640,67,stats.bind(not regular_only),"swap",23,30)
+	y += 84
+	h.btn("近期战绩",43,y,308,history,83,false,27)
+	h.btn("挑战日历",367,y,308,calendar,83,false,27)
+	h.btn(L.say("每周解题报告","Weekly report"),43,y+98,632,weekly.open,85,true,28)
+	end_list(area,y+183)
+
+func empty_state(caption: String, action: Callable) -> void:
+	var y: int = h.panel_height()/2-222
+	if h.is_story(): h.mascot(228,y,264,176)
+	else: emblem(h.panel,5,2,286,y+8,148)
+	h.label(caption,y+190,124,29,57,606)
+	h.menu(L.say("去玩一局","Play a puzzle"),y+342,action,true)
+
+func history(offset:=0) -> void:
 	page(L.t("近期战绩"),profile)
-	if p.history.is_empty() and h.colors.id=="sky": h.picture("art/bird.svg",300,260,120,99)
-	if p.history.is_empty(): h.label(L.t("新版通关后记录最近 50 局"),370)
-	for i in mini(8,p.history.size()-start):
-		h.sheet(33,102+i*115,654,106,24,0,h.colors.peer if i%2==0 else h.colors.card)
-		var row = p.history[start+i]
-		h.label(row.day+"    "+h.description(row.key)+L.t("\n%d 星    %s    错误 %d    +%d EXP") % [row.stars,h.time_text(row.time),row.errors,row.xp],100+i*115,104,26)
-	h.btn(L.t("上一页"),45,h.panel_height()-150,300,history.bind(start-8)).disabled = start==0
-	h.btn(L.t("下一页"),370,h.panel_height()-150,300,history.bind(start+8)).disabled = start+8>=p.history.size()
+	if p.history.is_empty():
+		empty_state(L.say("通关后，最近 50 局的成绩会保存在这里。","Your last 50 results will appear here."),h.home)
+		return
+	var independent := 0
+	var earned := 0
+	var all_known := true
+	for row in p.history:
+		if not row.has("independent"): all_known = false
+		independent += int(row.get("independent",false))
+		earned += row.xp
+	h.sheet(35,100,650,88,23,0,h.colors.peer)
+	var total := L.say("最近 %d 局","Recent games %d") % p.history.size()
+	if all_known: total += L.say("  ·  独立解题 %d 局","  ·  Independent %d") % independent
+	h.label(total+"  ·  +%d EXP" % earned,100,88,26)
+	var area := begin_list(205)
+	var date := ""
+	var y: int = 0
+	for row in p.history:
+		if row.day!=date:
+			date = row.day
+			h.label(date,y,70,24,56,569).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			y += 70
+		h.sheet(38,y,644,104,23,0,h.colors.card)
+		h.sheet(47,y+22,6,60,3,0,h.colors.key if row.key.count("/")==2 else h.colors.edge)
+		var id := str(row.key)
+		var kind: String = h.description(g.base(id))
+		if id.count("/")==2: kind += "\n"+L.t("每日 ")+id.get_slice("/",2)
+		h.label(kind,y,104,25,72,265).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for j in 3:
+			h.picture("icons/star.svg",346+j*39,y+31,35,35).modulate = h.colors.pop if j<row.stars else h.colors.edge
+		var last: String = h.time_text(row.time) if h.data.timer else "+%d EXP" % row.xp
+		h.label(last,y,104,26,467,181)
+		h.flat("",39,y,642,104,history_detail.bind(row,area)).accessibility_name = kind
+		y += 116
+	end_list(area,y,offset)
+
+func history_detail(row: Dictionary, area: ScrollContainer) -> void:
+	page("近期战绩",history.bind(area.scroll_vertical))
+	h.sheet(42,131,636,673,36,0,h.colors.card)
+	h.label(row.day,169,59,26)
+	h.label(h.description(row.key),236,109,32)
+	for j in 3:
+		h.picture("icons/star.svg",227+j*95,370,77,77).modulate = h.colors.pop if j<row.stars else h.colors.edge
+	var fields := []
+	if row.has("errors"): fields.append(L.say("错填 %d 次","Mistakes %d") % row.errors)
+	if row.has("hints"): fields.append(L.say("提示 %d 次","Hints %d") % row.hints)
+	if h.data.timer: fields.append(h.time_text(row.time))
+	h.label("   ·   ".join(fields),488,78,27)
+	if row.has("independent"):
+		h.label(L.say("独立解题","Independent") if row.independent else L.say("使用了辅助","With assistance"),570,60,27)
+	h.label("+%d EXP" % row.xp,659,93,47)
+	if row.key[0]!="3": h.menu(L.say("题目收藏","Saved puzzles"),869,bookmark.bind(row.key,history.bind(area.scroll_vertical)))
 
 func tasks() -> void:
-	g.roll(Time.get_date_string_from_system())
+	g.roll(h.today())
 	page(L.t("每日任务"),profile)
-	h.label(L.t("日期回退，日期奖励已暂停") if g.rollback else g.today,135)
+	h.label(L.t("日期回退，日期奖励已暂停") if g.rollback else g.today,112,74,30)
+	var depth := clampi((h.panel_height()-593)/3,163,227)
+	for i in p.tasks.size():
+		var y: int = 206+i*depth
+		var task: Dictionary = p.tasks[i]
+		var complete: bool = task.count==task.goal
+		h.sheet(40,y,640,depth-19,30,0,h.colors.peer if complete else h.colors.card)
+		h.label(g.task_label(task)+"    +%d EXP" % task.xp,y+10,depth/2,28)
+		h.label("%d / %d    %s" % [task.count,task.goal,L.t("已领取") if complete else L.t("进行中")],y+depth/2,52,25)
+		h.sheet(105,y+depth-43,510,7,3,0,h.colors.edge)
+		if task.count: h.sheet(105,y+depth-43,510.0*task.count/task.goal,7,3,0,h.colors.key)
+	var y: int = 206+p.tasks.size()*depth
+	h.label(L.t("全部完成奖励 +30 EXP")+(L.t("  已领取") if p.bonus else ""),y,83,29)
+	h.menu(L.t("挑战日历"),y+111,calendar,true)
+	h.menu(L.t("新游戏"),y+217,h.home)
+
+func category_names() -> Array:
+	return [L.say("喜欢的题目","Favorites"),L.say("值得复习","Review"),L.say("还没想明白","Still puzzling")]
+
+func bookmark(id: String, back: Callable) -> void:
+	var key: String = g.base(id)
+	page(L.say("题目收藏","Saved puzzles"),back)
+	h.label(h.description(id),123,97,30)
+	thumbnail(id,229,245,262)
+	var selected: Array = h.data.favorites.get(key,[])
 	for i in 3:
-		h.sheet(40,246+i*182,640,158,30,0,h.colors.peer)
-		var task = p.tasks[i]
-		h.label(g.task_label(task)+"    +%d EXP" % task.xp,260+i*182)
-		h.label("%d / %d    %s" % [task.count,task.goal,L.t("已领取") if task.count==task.goal else L.t("进行中")],330+i*182,55,25)
-	h.label(L.t("全部完成奖励 +30 EXP")+(L.t("  已领取") if p.bonus else ""),841)
-	h.menu("开始今日挑战",h.panel_height()-258,h.start.bind(h.daily_id()),true)
-	h.menu(L.t("新游戏"),h.panel_height()-150,h.swap)
+		h.btn(category_names()[i],66,546+i*103,588,toggle_bookmark.bind(id,i,back),85,i in selected,29)
+	h.label(L.say("可多选。取消收藏不会删除对局。","Pick any tags. Removing tags keeps your game."),863,79,24)
+	h.menu(L.say("完成","Done"),965,back,true)
+
+func toggle_bookmark(id: String, index: int, back: Callable) -> void:
+	var key: String = g.base(id)
+	var selected: Array = h.data.favorites.get(key,[])
+	if index in selected: selected.erase(index)
+	else: selected.append(index)
+	if not h.data.has("favorite_sources"): h.data.favorite_sources = {}
+	if selected:
+		h.data.favorites[key] = selected
+		h.data.favorite_sources[key] = id
+	else:
+		h.data.favorites.erase(key)
+		h.data.favorite_sources.erase(key)
+	h.persist()
+	bookmark(id,back)
+
+func favorite_id(key: String) -> String:
+	var original: String = h.data.get("favorite_sources",{}).get(key,key)
+	if h.data.games.has(original): return original
+	for id in h.data.games:
+		if g.base(id)==key: return id
+	return original
+
+func favorites(category: int=-1,offset:=0) -> void:
+	page(L.say("题目收藏","Saved puzzles"),profile)
+	var labels := category_names()
+	labels.push_front(L.say("全部","All"))
+	for i in 4: h.btn(labels[i],36+164*i,114,156,favorites.bind(i-1),77,category==i-1,23)
+	var keys: Array = h.data.favorites.keys().filter(func(id): return (category<0 or category in h.data.favorites[id]) and g.slots.has(id))
+	if keys.is_empty():
+		empty_state(L.say("在对局或结算页收藏，随时回来再试。","Save a puzzle during play or after a win to come back to it."),h.home)
+		return
+	keys.reverse()
+	var area := begin_list(213)
+	var y: int = 0
+	for key in keys:
+		var id := favorite_id(key)
+		var tags: Array = h.data.favorites[key].map(func(i): return category_names()[i])
+		var status: String = L.say("继续","Resume") if h.data.games.has(id) else L.say("再挑战","Play again")
+		h.sheet(37,y,646,154,23,0,h.colors.card)
+		h.label(h.description(g.base(id)),y+13,60,26,59,291).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.label("  ·  ".join(tags),y+72,69,22,59,354).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.btn(status,421,y+38,151,h.start.bind(id),77,true,24)
+		h.flat("",578,y+32,90,88,edit_favorite.bind(id,category,area),"pen").accessibility_name = L.say("编辑收藏","Edit tags")
+		y += 170
+	end_list(area,y,offset)
+
+func edit_favorite(id: String, category: int, area: ScrollContainer) -> void:
+	bookmark(id,favorites.bind(category,area.scroll_vertical))
+
+func thumbnail(id: String,x: int,y: int,side: int):
+	var tile = h.Board.new()
+	tile.model = h.preview_model(id)
+	tile.skin = h.Kit.board_colors(h.colors)
+	tile.prefs = h.data
+	tile.preview_mode = true
+	tile.typeface = p.font
+	tile.position = Vector2(x,y)
+	tile.size = Vector2.ONE*h.Board.SIDE
+	tile.scale = Vector2.ONE*side/h.Board.SIDE
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.panel.add_child(tile)
+	return tile.model
+
+func month_art(month: String,x: int,y: int,w: int,height: int,skin: String="") -> Control:
+	var scene := MonthArt.new(month,skin if skin else h.colors.id,h.data.days,p.months.get(month,0),p.calendar_awards.has(month),h.colors.dark)
+	scene.position = Vector2(x,y)
+	scene.size = Vector2(w,height)
+	h.panel.add_child(scene)
+	return scene
+
+func wallpaper(month: String,back: Callable) -> void:
+	if month and not p.calendar_awards.has(month): return
+	h.data.wallpaper = month
+	h.persist()
+	back.call()
+
+func goal(month: String) -> String:
+	return journal.goal(month)
+
+func day_detail(date: String) -> void:
+	from_home = true
+	journal.sheet(date)
 
 func open_daily() -> void:
 	from_home = true
 	calendar()
 
 func calendar(month: String="") -> void:
-	g.roll(Time.get_date_string_from_system())
-	if month.is_empty(): month = g.today.left(7)
-	page("挑战日历",h.home if from_home else profile)
-	var first := month+"-01"
-	var total: int = g.month_size(month)
-	var year := month.left(4)
-	h.flat("上月",42,112,170,76,calendar.bind(g.shift(first,-1).left(7))).disabled = month=="1970-01"
-	h.label(month,110,77,36)
-	h.flat("下月",506,112,170,76,calendar.bind(g.shift(first,total).left(7))).disabled = month>=g.today.left(7)
-	h.sheet(29,207,662,626,30,0,h.colors.peer)
-	var monday: int = (Time.get_datetime_dict_from_datetime_string(first,true).weekday+6)%7
-	for i in 7: h.label(L.t("一二三四五六日")[i],211,65,26,39+92*i,88)
-	for i in total:
-		var d := month+"-%02d" % (i+1)
-		var j: int = i+monday
-		var done: bool = g.data.days.has(d)
-		var x := 44+j%7*92
-		var y := 285+j/7*89
-		var b = h.btn(str(i+1),x,y,80,h.start.bind(h.daily_id(d)),78,done,27)
-		b.disabled = d>g.today
-		if d==g.today:
-			var style = b.get_theme_stylebox("normal")
-			style.border_color = h.colors.pop
-			style.set_border_width_all(5)
-		if done: h.sheet(x+34,y+59,12,7,3,0,h.colors.pop)
-		elif g.data.games.has(h.daily_id(d)): h.sheet(x+34,y+59,12,7,3,0,h.colors.key)
-	var count: int = p.months.get(month,0)
-	var tier := 4 if count==total else mini(count/7,3)
-	var bottom := int(h.panel.size.y)-133
-	var center := (bottom+830)/2
-	seal(int(year),int(month.right(2)),53,center-81,162)
-	h.label(L.t("%d / %d 天    ·    %s") % [count,total,L.t(TROPHIES[tier])],center-95,65,27,218,459)
-	h.label(L.t("年度进度 %d / 12") % g.full_months(year),center-30,54,25,218,459)
-	h.flat("全勤徽章",219,center+27,452,70,cups.bind(int(year)),"badge",26)
-	var id: String = h.daily_id()
-	var caption := "重玩今日挑战" if g.data.days.has(g.today) else ("继续今日挑战" if g.data.games.has(id) else "开始今日挑战")
-	h.menu(caption,bottom,h.start.bind(id),true)
+	journal.open(month)
+
+func after_daily(id: String) -> void:
+	from_home = true
+	journal.after_daily(id)

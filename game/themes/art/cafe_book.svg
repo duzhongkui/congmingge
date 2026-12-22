@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="800" viewBox="0 0 720 400">
+  <defs>
+    <linearGradient id="paper">
+      <stop stop-color="#fff9e9"/>
+      <stop offset=".05" stop-color="#fffdf5"/>
+      <stop offset=".43" stop-color="#fffdf5"/>
+      <stop offset=".48" stop-color="#fff6dd"/>
+      <stop offset=".5" stop-color="#eed4a6"/>
+      <stop offset=".52" stop-color="#fff5dc"/>
+      <stop offset=".57" stop-color="#fffdf5"/>
+      <stop offset=".95" stop-color="#fffdf5"/>
+      <stop offset="1" stop-color="#fff8e5"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#c85632"/>
+      <stop offset=".5" stop-color="#e97140"/>
+      <stop offset="1" stop-color="#fa8857"/>
+    </linearGradient>
+  </defs>
+  <!-- Cover and page edges -->
+  <path fill="#dcb578" opacity=".4" d="M30 315H690V348Q690 380 656 379Q497 371 380 389Q360 393 340 389Q223 371 64 379Q30 380 30 348Z"/>
+  <path fill="#265548" d="M27 52Q27 25 55 24H665Q693 25 693 52V342Q693 373 662 372Q504 363 382 382Q360 389 338 382Q216 363 58 372Q27 373 27 342Z"/>
+  <path fill="#497a60" d="M27 55Q27 24 55 24H665Q693 24 693 55V336Q693 368 662 366Q504 357 382 377Q360 383 338 377Q216 357 58 366Q27 368 27 336Z"/>
+  <path fill="#edc786" d="M36 47H684V336Q684 359 661 358Q501 350 360 373Q219 350 59 358Q36 359 36 336Z"/>
+  <path fill="#ffebbc" d="M36 47H684V330Q684 353 661 352Q501 344 360 367Q219 344 59 352Q36 353 36 330Z"/>
+  <path fill="url(#paper)" stroke="#e3c491" stroke-width="2" d="M360 19C338 5 285 3 204 3Q122 3 61 10Q36 12 36 38V321Q36 346 61 344Q244 333 360 360Q476 333 659 344Q684 346 684 321V38Q684 12 659 10Q598 3 516 3C435 3 382 5 360 19Z"/>
+  <path d="M360 20V355" fill="none" stroke="#d8b682" stroke-width="2"/>
+  <!-- Whiskers on the right page -->
+  <g fill="none" stroke="#e5994d" stroke-width="5" stroke-linecap="round">
+    <path d="M440 50L421 42M438 64L411 63M440 78L423 85"/>
+    <path d="M600 50L619 42M602 64L629 63M600 78L617 85"/>
+  </g>
+  <!-- Bookmark -->
+  <path fill="#81452d" opacity=".2" d="M356 303H377Q379 354 357 396L347 383L333 381Q359 345 356 303Z"/>
+  <path fill="url(#ribbon)" d="M352 302H373Q376 350 350 398L341 385L323 388Q353 349 352 302Z"/>
+  <path d="M367 305Q370 345 348 389" stroke="#ffbf89" stroke-width="2" fill="none"/>
+</svg>

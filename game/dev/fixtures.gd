@@ -1,0 +1,246 @@
+extends RefCounted
+
+const SAMPLE := "6-4/63"
+const DENSE := "9-5/40"
+const STARTER := "4-0/0"
+const L = preload("res://locale.gd")
+var h
+
+func _init(host) -> void:
+	h = host
+
+func fresh(day: String="",intro:=true) -> void:
+	h.dev.date = day
+	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
+	# Keep comparison controls stable while resetting game and progression data.
+	for pref in ["music","sound","music_volume","sound_volume","appearance","focus","region","note_scale","line_scale","peers","debug_frame","debug_classic","grace_ms"]:
+		if h.data.has(pref): data[pref] = h.data[pref]
+	var skin: String = h.skins.id
+	h.reload_profile(data)
+	if skin in h.Kit.HOMES: h.skins.apply(skin)
+
+func round_for(id: String):
+	var parts := id.split("/")
+	return h.RoundModel.new(h.library.get_puzzle(parts[0],int(parts[1])))
+
+func place(m, count: int) -> void:
+	for i in m.answer.size():
+		if count<=0: break
+		if m.fixed(i): continue
+		m.state["values"][i] = m.answer[i]
+		count -= 1
+	m.selected = maxi(0,m.state["values"].find(0))
+
+func install(id: String, m) -> void:
+	h.growth.begin(id,m.state)
+	h.data.games[id] = m.state
+	h.data.visit = h.data.get("visit",0)+1
+	m.state.recent = h.data.visit
+	m.state.played = h.today()
+	m.remember()
+
+func launch_board(id: String, preset: String) -> void:
+	var m = round_for(id)
+	match preset:
+		"compare","dense","notes":
+			m.auto_notes()
+			h.growth.begin(id,m.state)
+			h.growth.assist(m.state,"自动笔记")
+			if preset=="compare": m.selected = 15
+		"half": place(m,m.state["values"].count(0)/2)
+		"line","cage","wrong":
+			if not conflict(m,preset):
+				h.dev.status = L.say("该题没有这种冲突样本，请换一题。","No suitable example on this puzzle.")
+				h.dev.center()
+				return
+		"last": place(m,m.state["values"].count(0)-1)
+	install(id,m)
+	h.start(id)
+
+# Construct each kind of error with the same checks used by the live board.
+func conflict(m,preset: String) -> bool:
+	var v: Array = m.state["values"]
+	var original := v.duplicate()
+	for i in m.answer.size():
+		if m.fixed(i): continue
+		m.selected = i
+		if preset=="line":
+			var j: int = (i+m.n)%m.answer.size()
+			v[j] = m.answer[j]
+			v[i] = v[j]
+			return true
+		if preset=="cage":
+			for j in m.group[i][1]: v[j] = m.answer[j]
+		for d in range(1,m.n+1):
+			if d==m.answer[i]: continue
+			v[i] = d
+			var clashes: bool = m.conflicts(1).has(i)
+			if preset=="wrong" and not clashes: return true
+			if preset=="cage" and clashes and not m.valid(m.group[i],v):
+				var duplicate := false
+				for j in v.size():
+					if m.peer(i,j) and v[j]==d: duplicate = true
+				if not duplicate: return true
+		v.assign(original)
+	return false
+
+func multiple() -> void:
+	fresh()
+	var daily: String = h.daily_id(h.today())
+	var regular: String = h.growth.base(daily)
+	var other: String = h.pools[int(regular[0])][0]
+	if other==regular: other = h.pools[int(regular[0])][1]
+	var count := 0
+	for id in [h.pools[3][0],daily,other,regular]:
+		var m = round_for(id)
+		count += 1
+		place(m,mini(count,m.state["values"].count(0)-1))
+		m.state.time = count*71.0
+		m.state.notes[m.selected] = 1<<m.answer[m.selected]
+		m.state.pencil = count%2==1
+		if count==1: m.state.legacy = true
+		install(id,m)
+	h.data.by_size[int(regular[0])] = regular
+	h.data.home_size = int(regular[0])
+	h.data.last = regular
+	h.home()
+
+func legacy() -> void:
+	h.dev.date = ""
+	var id: String = h.pools[3][0]
+	var m = round_for(id)
+	place(m,1)
+	m.remember()
+	m.state.erase("automatic")
+	var data := {"games":{},"last":id,"lang":h.data.lang,"music":h.data.music,"sound":h.data.sound,"completed":1,"wins":{},"days":{},"home_layout":6}
+	data.games[id] = m.state
+	data.wins[STARTER] = 76.0
+	data.days[h.today()] = true
+	h.reload_profile(data)
+	h.open_games()
+
+func complete(id: String, i: int) -> void:
+	var m = round_for(id)
+	place(m,999)
+	m.state.time = 73.0+i*13
+	m.state.errors = i%3
+	install(id,m)
+	h.growth.settle(id,m.state,h.today())
+
+func records(count: int) -> void:
+	# Replays deliberately repeat one base key. Entries still count as separate wins.
+	for i in count:
+		var id: String = h.pools[4+i%5][i]
+		if i==count-1 and i>1: id = h.pools[4][0]
+		complete(id,i)
+	h.skins.unlock()
+	h.growth.notices.clear()
+
+func finish_flow(kind: String) -> void:
+	fresh()
+	var id := SAMPLE
+	match kind:
+		"replay": complete(id,0)
+		"badge": records(4)
+		"level","unlock":
+			var goal: int = 8 if kind=="unlock" else 2
+			h.growth.p.xp = h.growth.required_xp(goal)-1
+			h.growth.update_level()
+		"daily_last": id = h.daily_id(h.today())
+	h.growth.notices.clear()
+	launch_board(id,"last")
+
+func themes(kind: String) -> void:
+	fresh()
+	var level: int = {"default":1,"new":8,"some":20,"all":100}[kind]
+	h.growth.p.xp = h.growth.required_xp(level)
+	h.growth.update_level()
+	h.skins.unlock()
+	if kind!="new": h.growth.p.new_themes.clear()
+	h.growth.notices.clear()
+	h.open_themes()
+
+func mark_days(month: String, count: int) -> void:
+	for day in range(1,count+1):
+		var date := month+"-%02d" % day
+		h.data.days[date] = true
+		h.growth.p.day_stars[date] = 1+(day%3)
+		h.growth.count_month(date)
+	h.growth.p.stats.daily = h.data.days.size()
+
+func calendar(kind: String) -> void:
+	var day: String = {
+		"start":"2026-03-01","first":"2026-04-01","almost":"2026-04-07",
+		"full":"2026-04-30","again":"2026-04-09","four":"2021-02-28",
+		"five":"2026-04-23","six":"2026-03-31","past":"2026-03-02",
+		"leap":"2024-02-29","year":"2026-12-31"}[kind]
+	fresh(day)
+	match kind:
+		"first","again":
+			var id: String = h.daily_id(day)
+			complete(id,0)
+			if kind=="again":
+				var m = round_for(id)
+				place(m,3)
+				install(id,m)
+				h.data.last = id
+		"almost": mark_days("2026-04",6)
+		"full": mark_days("2026-04",30)
+		"past": mark_days("2026-02",27)
+		"year":
+			for i in range(1,13):
+				var month := "2026-%02d" % i
+				mark_days(month,h.growth.month_size(month))
+	h.growth.notices.clear()
+	if kind=="year": h.hub.cups(2026)
+	else: h.hub.calendar("2026-02" if kind=="past" else day.left(7))
+
+func run(id: String) -> void:
+	var kind := id.get_slice("/",0)
+	var arg := id.get_slice("/",1)
+	match kind:
+		"first","skipped","interrupted":
+			fresh("",kind=="skipped")
+			h.dev.show_bounds = true
+			if kind=="first":
+				h.landing("",STARTER)
+			else:
+				h.start(STARTER)
+				if kind=="interrupted":
+					h.pick(h.model.selected)
+					h.pause_game()
+		"compare","dense":
+			fresh()
+			launch_board(SAMPLE if id=="compare" else DENSE,id)
+		"board":
+			fresh()
+			launch_board(h.dev.puzzle,arg)
+		"last","replay","level","unlock","badge","daily_last": finish_flow(kind)
+		"multiple": multiple()
+		"legacy": legacy()
+		"new":
+			fresh("",false)
+			h.home()
+		"history","stats":
+			fresh()
+			records(int(arg))
+			if kind=="history": h.hub.history()
+			else: h.stats()
+		"theme": themes(arg)
+		"calendar": calendar(arg)
+		"result":
+			h.preview_finish(h.skins.id,h.dev.center,int(arg) if arg.is_valid_int() else 3,"" if arg.is_valid_int() else arg)
+		"home": h.home()
+		"settings": h.settings()
+		"gallery": h.open_themes()
+		"profile": h.hub.profile()
+		"guide": h.guide()
+		"badges": h.hub.achievements()
+		"daily": h.hub.calendar()
+		"play","pause","reset":
+			h.start(h.data.last if h.data.games.has(h.data.last) else SAMPLE)
+			if kind=="pause": h.pause_game()
+			elif kind=="reset": h.confirm_reset()
+		"surprise":
+			h.home()
+			h.surprise()

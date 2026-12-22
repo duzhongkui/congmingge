@@ -22,8 +22,6 @@ func render() -> void:
 			ui.flip_orbit()
 			await snap("orbit-board")
 		ui.switch_layout()
-	ui.beginner()
-	await snap("practice")
 	ui.home()
 	for i in range(1,7):
 		ui.set_level(i)

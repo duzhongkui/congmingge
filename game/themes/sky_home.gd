@@ -23,6 +23,8 @@ var grade: String
 var grid: String
 var timer: String
 var done: bool
+var wallpaper: String
+var moving: bool
 
 func _init(host) -> void:
 	h = host
@@ -31,19 +33,22 @@ func _init(host) -> void:
 	extra = height-1280
 	today = h.growth.today
 	done = h.data.days.has(today)
+	moving = h.growth.p.effects and h.data.effects_strength>0 and not h.preview
+	wallpaper = h.data.get("wallpaper","")
+	if not h.growth.p.calendar_awards.has(wallpaper): wallpaper = ""
 
 func prepare(sample, key: String, resume: bool, update: bool) -> void:
 	model = sample
 	id = key
 	saved = resume
-	animate = update and h.growth.p.effects and not h.preview
+	animate = update and moving
 	grade = L.t(h.LEVELS[model.n-3])
 	grid = "%d × %d" % [model.n,model.n]
 	timer = h.time_text(model.state.time) if saved and h.data.timer else ""
 
 func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 	prepare(sample,key,resume,update)
-	layout = h.data.home_layout
+	layout = h.Kit.HOMES.get(c.id,h.coast_trial if h.page=="peek" else h.data.get("coast_layout",0))
 	match layout:
 		0: express()
 		1: sail()
@@ -53,14 +58,24 @@ func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 		5: orbit()
 		6: cafe()
 		7: handheld()
-	header([White,Ink,White,Ink,Ink,White,Color("543624"),Color("273541")][layout])
+	header(White if c.night else [White,Ink,White,Ink,Ink,White,Color("543624"),Color("273541")][layout])
+
+func monthly_picture(x: int,y: int,w: int,depth: int,skin: String) -> Control:
+	var frame: Panel = h.sheet(x,y,w,depth,26,11,c.bg)
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var art = h.hub.month_art(wallpaper,0,0,w,depth,skin)
+	art.reparent(frame,false)
+	return frame
 
 func scene(file: String,depth: int,fill: Color,water: int) -> void:
 	h.backdrop.home_scene(file,depth,fill)
 	if not file: return
+	if wallpaper and layout in [0,2,4]:
+		h.hub.month_art(wallpaper,0,241+extra/10,720,water-221-extra/10,"sky")
+		return
 	var motion := Sea.new()
 	motion.size = h.panel.size
-	motion.moving = h.growth.p.effects
+	motion.moving = moving
 	motion.scene = layout
 	motion.horizon = water
 	motion.scene_height = depth
@@ -91,8 +106,16 @@ func paint(b: Button,fg: Color,bg:=Color.TRANSPARENT,r:=24,border:=Color.TRANSPA
 
 func header(ink: Color) -> void:
 	var light := ink==White
-	var cycle = h.flat(L.t("布局 %d/%d") % [layout+1,h.HOME_COUNT],32,27,165,66,h.switch_layout,"swap",24,26)
-	paint(cycle,ink,Color("0c477c",0.42) if light else Color(White,0.67),33,Color(ink,0.36 if light else 0.14))
+	var total: int = h.data.games.size()
+	var title: String = L.t("进行中 %d") % total if total else h.Kit.title(c.id)
+	var cycle = h.flat(title,32,27,184,66,h.open_games if total else h.open_themes,"clock" if total else "brush",24,26)
+	paint(cycle,ink,Color(c.card,0.82) if c.night else (Color("0c477c",0.42) if light else Color(White,0.67)),33,Color(ink,0.36 if light else 0.14))
+	if h.page=="home":
+		if saved:
+			caption(L.t("已填 %s") % model.progress(),220,27,201,64,24,ink)
+		elif h.return_game:
+			var resume = h.flat("返回上局",218,26,200,68,h.restore_game,"undo",24,27)
+			paint(resume,ink)
 	for i in 3:
 		var b = h.flat("",420+i*93,16,90,88,[h.open_themes,h.hub.profile,h.settings][i],["palette","trophy","settings"][i],26,40)
 		b.accessibility_name = L.t(["主题馆","成就中心","游戏设置"][i])
@@ -105,17 +128,18 @@ func brand(x: int,y: int,w: int,light:=false,tint:=Color.TRANSPARENT) -> void:
 		var mark = h.picture("art/wordmark_white.webp" if light or tint.a else "art/wordmark.webp",x,y,w,w*0.293)
 		if tint.a: mark.modulate = tint
 
-func preview(x: int,y: int,side: int,pad:=0,r:=25) -> void:
-	if pad: h.sheet(x-pad,y-pad,side+pad*2,side+pad*2,r,17,White)
+func preview(x: int,y: int,side: int,pad:=0,r:=25) -> Control:
+	if pad: h.sheet(x-pad,y-pad,side+pad*2,side+pad*2,r,17,c.card if c.night else White)
 	var tile = h.board_preview(model,id,x,y,side)
 	if animate:
 		var tween = tile.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tween.tween_property(tile,"position:x",float(x),0.23).from(x+14.0)
 		tween.tween_property(tile,"modulate:a",1.0,0.2).from(0.1)
+	return tile
 
-func start_button(x: int,y: int,w: int,ht: int,bg: Color,fg: Color,r: int,fs:=36) -> void:
+func start_button(x: int,y: int,w: int,ht: int,bg: Color,fg: Color,r: int,fs:=36,glyph:="play") -> Button:
 	var b = h.btn("继续游戏" if saved else "开始游戏",x,y,w,h.start.bind(id),ht,true,fs)
-	h.icon(b,"play",38)
+	h.icon(b,glyph,38)
 	paint(b,fg,bg,r)
 	b.add_theme_color_override("font_outline_color",fg)
 	var box = b.get_theme_stylebox("normal")
@@ -124,10 +148,11 @@ func start_button(x: int,y: int,w: int,ht: int,bg: Color,fg: Color,r: int,fs:=36
 	box.shadow_offset = Vector2(0,7)
 	box.border_width_bottom = 5
 	box.border_color = bg.darkened(0.15)
-	if h.growth.p.effects:
+	if moving:
 		b.pivot_offset = b.size*0.5
 		b.button_down.connect(func(): b.scale = Vector2.ONE*0.975)
 		b.button_up.connect(func(): b.scale = Vector2.ONE)
+	return b
 
 func shuffle(x: int,y: int,w: int,fg: Color,bg:=Color.TRANSPARENT) -> void:
 	var b = h.flat("换一题",x,y,w,76,h.swap,"swap",27,32)
@@ -151,13 +176,10 @@ func strip(y: int,compact:=false) -> void:
 			h.sheet(x+i*w+w/2-4,y+65,8,8,4,0,c.key)
 
 func links(y: int,fg: Color) -> void:
-	var daily = h.flat("每日挑战",37,y,316,86,h.hub.open_daily,"check" if done else "date",28,35)
-	var starter = h.flat("新手练习",367,y,316,86,h.beginner,"grid",28,34)
+	var daily = h.flat("每日挑战",141,y,438,86,h.hub.open_daily,"check" if done else "date",28,35)
 	paint(daily,fg)
-	paint(starter,fg)
-	h.sheet(359,y+27,2,32,1,0,Color(fg,0.33))
-	if not done: h.sheet(274 if not L.english else 259,y+19,11,11,6,0,Color("ff9e36"))
-	if h.saved_for(3): h.sheet(607,y+19,11,11,6,0,Color("3db9ed"))
+	if not done: h.sheet(449 if not L.english else 419,y+19,11,11,6,0,Color("ff9e36"))
+
 
 func express() -> void:
 	var top := 560+roundi(extra*0.50)
@@ -165,13 +187,13 @@ func express() -> void:
 	var navy := Color("0b375a")
 	scene("express",top+85,navy,top-51)
 	brand(135,113+extra/10,450,true)
-	h.sheet(34,top,652,bottom-top,38,22,White)
+	h.sheet(34,top,652,bottom-top,38,22,c.card)
 	var side := mini(309,bottom-top-309)
 	var cy := (top+bottom-258)/2
 	preview(216-side/2,cy-side/2,side)
-	caption(grade,380,cy-125,275,85,50,Ink)
-	caption(grid+("   ·   "+timer if timer else ""),362,cy-40,308,71,29,Blue)
-	shuffle(402,cy+49,230,Ink,c.peer)
+	caption(grade,380,cy-125,275,85,50,c.ink)
+	caption(grid+("   ·   "+timer if timer else ""),362,cy-40,308,71,29,c.key)
+	shuffle(402,cy+49,230,c.ink,c.peer)
 	strip(bottom-256,true)
 	for i in 29: h.sheet(70+20*i,bottom-152,11,3,1,0,c.edge)
 	for x in [20,671]: h.sheet(x,bottom-165,29,29,15,0,navy)
@@ -182,24 +204,27 @@ func sail() -> void:
 	var side := mini(520,359+roundi(extra*0.58))
 	var cy := 535+roundi(extra*0.55)
 	scene("harbour",height,c.bg,roundi(height*0.21))
-	brand(56,133+extra/10,359)
+	brand(56,133+extra/10,359,c.night)
 	var boat := Boat.new()
-	boat.moving = h.growth.p.effects
+	boat.moving = moving
 	boat.size = Vector2(263,215)
 	boat.position = Vector2(435,roundi(height*0.225)-164)
 	h.panel.add_child(boat)
+	if wallpaper:
+		boat.hide()
+		h.hub.month_art(wallpaper,426,110,266,161,"sky")
 	var frame := side+43
-	var paper = h.sheet(360-frame/2,cy-frame/2,frame,frame,33,14,Color("9adaee"))
+	var paper = h.sheet(360-frame/2,cy-frame/2,frame,frame,33,14,c.peer if c.night else Color("9adaee"))
 	paper.pivot_offset = paper.size/2
 	paper.rotation = -0.075
 	preview(360-side/2,cy-side/2,side,21,31)
 	var y := height-530
 	var info := grade+"   ·   "+grid+("   ·   "+timer if timer else "")
-	caption(info,37,y,405,76,28,Ink)
-	shuffle(457,y,211,Blue,Color(White,0.88))
+	caption(info,37,y,405,76,28,c.ink)
+	shuffle(457,y,211,c.key,Color(c.card,0.88))
 	strip(height-411)
 	start_button(51,height-272,618,109,Color("0769c2"),White,55)
-	links(height-121,Ink)
+	links(height-121,c.ink)
 
 func glider() -> void:
 	var top := 568+extra/2
@@ -228,12 +253,11 @@ func glider() -> void:
 	links(height-119,White)
 
 func journal() -> void:
-	var ink := Color("123650")
-	var rust := Color("b34922")
+	var ink: Color = c.ink if c.night else Color("123650")
+	var rust: Color = c.pop if c.night else Color("b34922")
 	scene("",0,Color("fffaf2"),0)
-	brand(38,128,316)
-	var practice = h.flat("新手练习",431,142,255,78,h.beginner,"grid",26,31)
-	paint(practice,ink)
+	brand(38,128,316,c.night)
+	caption("Lv.%d" % h.growth.level,453,138,225,75,30,ink,HORIZONTAL_ALIGNMENT_RIGHT)
 	var top := 245
 	var depth := 318+extra/3
 	var pic := TextureRect.new()
@@ -254,8 +278,12 @@ func journal() -> void:
 	lamp.size = pic.size
 	lamp.position = pic.position
 	lamp.scene = layout
-	lamp.moving = h.growth.p.effects
+	lamp.moving = moving
 	frame.add_child(lamp)
+	if wallpaper:
+		frame.hide()
+		h.hub.month_art(wallpaper,38,top,644,depth,"sky")
+		h.sheet(38,top,644,depth,0,0,Color(Ink,0.3))
 	var calendar = h.flat("",38,top,644,depth,h.hub.open_daily)
 	calendar.accessibility_name = L.t("挑战日历")
 	var date := "%02d / %02d" % [int(today.substr(5,2)),int(today.right(2))]
@@ -279,7 +307,7 @@ func journal() -> void:
 		var active: bool = model.n==i+4
 		var by := cy+(i-3)*row
 		var b := level_button(i,38,by,251,row-3,"")
-		var fg := White if active else ink
+		var fg: Color = c.onkey if active else ink
 		paint(b,fg,ink if active else Color.TRANSPARENT,12)
 		caption(h.LEVELS[i+1],57,by,133,row-3,27,fg,HORIZONTAL_ALIGNMENT_LEFT)
 		caption("%d×%d" % [i+4,i+4],184,by,86,row-3,23,fg,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -289,14 +317,14 @@ func journal() -> void:
 	if timer: caption(timer,325,cy+side/2-13,350,58,26,rust)
 	h.sheet(38,bottom+4,644,2,0,0,Color(ink,0.32))
 	shuffle(30,height-130,207,ink)
-	start_button(243,height-145,439,105,ink,White,16,34)
+	start_button(243,height-145,439,105,ink,c.onkey,16,34)
 
 func lagoon() -> void:
 	var night := Color("0a2d43")
 	var sun := Color("ffcb7d")
 	var water := 681+extra/2
 	scene("lagoon",water+47,night,water-154)
-	brand(172,132+extra/8,376)
+	brand(172,132+extra/8,376,c.night)
 	var y := height-560-extra/3
 	for i in 6:
 		var active: bool = model.n==i+4
@@ -315,7 +343,7 @@ func lagoon() -> void:
 		if not active and h.saved_for(i+4): h.sheet(x+48,y+104,8,8,4,0,sun)
 	var cy := (y+127+height-149)/2
 	var side := mini(264,height-324-y)
-	h.sheet(47,cy-side/2-13,side+26,side+26,24,0,Paper)
+	h.sheet(47,cy-side/2-13,side+26,side+26,24,0,c.card if c.night else Paper)
 	preview(60,cy-side/2,side)
 	caption(grid,360,cy-139,309,68,44,White)
 	if timer:
@@ -335,7 +363,8 @@ func orbit() -> void:
 	var cy := 515+extra/2
 	var dy := 191+extra/5
 	var sky := Motion.new()
-	sky.moving = h.growth.p.effects and not h.preview
+	sky.moving = moving
+	sky.strength = h.data.effects_strength
 	sky.center = Vector2(360,cy)
 	sky.size = h.panel.size
 	sky.active = model.n-4
@@ -375,7 +404,9 @@ func orbit() -> void:
 	else:
 		h.home_board = Rect2(360-side/2,top,side,side)
 		var size := 346+extra/5
-		var astro = h.picture("art/stargazer.webp",360-size/2,cy-size/2-37,size,size)
+		var astro: Control
+		if wallpaper: astro = monthly_picture(183,cy-159,354,243,"orbit")
+		else: astro = h.picture("art/stargazer.webp",360-size/2,cy-size/2-37,size,size)
 		var touch = h.flat("",360-side/2,top,side,side,h.flip_orbit)
 		touch.accessibility_name = L.t("看题面")
 		if sky.moving:
@@ -384,85 +415,152 @@ func orbit() -> void:
 			bob.tween_property(astro,"position:y",astro.position.y,2.2)
 	var reveal = h.flat("看星球" if h.orbit_preview else "看题面",267,cy+147+extra/9,186,69,h.flip_orbit,"grid" if not h.orbit_preview else "star",26,32)
 	paint(reveal,White,Color("17193e",0.72),35,Color(Ice,0.52))
-	var stars := 0
-	for key in h.growth.p.stars:
-		if int(key[0])==model.n: stars += h.growth.p.stars[key]
 	var y := height-440-extra/8
 	caption(grade+"  ·  "+grid+("   "+timer if timer else ""),44,y,632,76,42,White)
-	var score := L.t("星星收集")+"    %d / %d" % [stars,3*h.pools[model.n].size()]
-	caption(score,200,y+78,320,54,26,Yellow)
+	caption("Lv.%d    ·    " % h.growth.level+h.hub.next_reward(),34,y+78,652,54,25,Yellow)
 	var row := height-273
 	shuffle(44,row+12,191,Ice,Color("31365e"))
 	start_button(253,row,423,104,Yellow,Navy,52)
 	links(height-119,White)
 
 func cafe() -> void:
-	const Cream := Color("fff4db")
-	const Brown := Color("573927")
-	const Pine := Color("255648")
-	const Muted := Color("82593a")
-	h.backdrop.home_scene("",0,Cream)
+	var brown: Color = c.ink
+	var pine: Color = c.key
+	var muted: Color = c.soft
+	h.backdrop.home_scene("",0,c.bg)
 	var top := 193+extra/6
-	h.picture("art/catnap.webp",0,top,720,400)
-	brand(44,121+extra/12,297,false,Pine)
-	var practice = h.flat("新手练习",455,130+extra/12,227,74,h.beginner,"grid",26,31)
-	paint(practice,Pine,Color("e2ead2"),37)
-	var nap := Motion.new()
-	nap.moving = h.growth.p.effects and not h.preview
-	nap.position = Vector2(0,top)
-	nap.size = Vector2(720,400)
-	h.panel.add_child(nap)
-	var cat = h.flat("",180,top+39,359,278,nap.pet)
-	cat.accessibility_name = L.t("摸摸小猫")
-	paint(cat,Brown)
-	cat.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
+	if wallpaper:
+		monthly_picture(34,top+26,652,338+extra/6,"cafe")
+	else:
+		h.picture("art/catnap.webp",0,top,720,400)
+		var nap := Motion.new()
+		nap.moving = moving
+		nap.strength = h.data.effects_strength
+		nap.night = c.night
+		nap.month_day = today.right(5)
+		nap.hour = h.dev.hour if h.dev.active else -1
+		nap.backdrop = c.bg
+		nap.position = Vector2(0,top)
+		nap.size = Vector2(720,400)
+		h.panel.add_child(nap)
+		var cat = h.flat("",180,top+39,390,278,nap.pet)
+		cat.accessibility_name = L.t("摸摸小猫")
+		paint(cat,brown)
+		cat.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
+	brand(44,116+extra/12,285,false,pine)
+	var reward = h.flat("Lv.%d    %d EXP" % [h.growth.level,h.growth.p.xp],429,120+extra/12,254,66,h.hub.levels,"",24)
+	paint(reward,pine,c.peer,33)
 	var y := 578+extra/3
-	h.sheet(34,y+7,652,226,35,0,Color("e6cd9f"))
-	h.sheet(34,y,652,226,35,0,Color("fffdf5"))
-	var book = h.flat("",34,y,652,86,h.hub.open_daily)
-	book.accessibility_name = L.t("挑战日历")
-	caption("每日挑战",60,y+9,248,68,33,Brown,HORIZONTAL_ALIGNMENT_LEFT)
-	var month := today.left(7)
-	var count := "%d / %d" % [h.growth.p.months.get(month,0),h.growth.month_size(month)]
-	caption(L.t("本月完成")+"  "+count,297,y+12,306,62,25,Muted,HORIZONTAL_ALIGNMENT_RIGHT)
-	var more = h.picture("icons/left.svg",614,y+28,32,32)
-	more.flip_h = true
-	more.modulate = Muted
-	for i in 7:
-		var date: String = h.growth.shift(today,i-6)
-		var weekday := (int(Time.get_datetime_dict_from_datetime_string(date,true).weekday)+6)%7
-		var complete: bool = h.data.days.has(date)
-		var daily: String = h.daily_id(date)
-		var x := 51+89*i
-		var b = h.flat("",x,y+85,83,120,h.start.bind(daily))
-		b.accessibility_name = L.t("每日挑战")+" "+date
-		b.set_meta("challenge",date)
-		var fill := Pine if date==today else (Color("e0ecd7") if complete else Color("f8eed9"))
-		paint(b,Pine,fill,28)
-		var ink := White if date==today else Brown
-		var day := L.t("今日") if date==today else L.t("一二三四五六日")[weekday]
-		caption(day,x,y+91,83,43,22,ink)
-		caption(date.right(2),x,y+129,83,55,33,ink)
-		if complete:
-			h.picture("icons/check.svg",x+29,y+178,25,25).modulate = Cream if date==today else Pine
-		elif h.data.games.has(daily): h.sheet(x+36,y+184,11,11,6,0,Color("de763f"))
+	daily_note(y)
 
-	var bottom := height-38
-	var tabs := y+257+extra/7
+	var tabs := y+261+extra/7
 	for i in 6:
 		var x := 33+110*i
 		var active: bool = model.n==i+4
 		var b := level_button(i,x,tabs,104,79,h.LEVELS[i+1])
-		paint(b,White if active else Brown,Pine if active else Color.TRANSPARENT,39)
-		if not active and h.saved_for(i+4): h.sheet(x+47,tabs+65,10,10,5,0,Muted)
-	var cy := (tabs+95+bottom)/2
-	var side := mini(292,bottom-tabs-149)
-	h.sheet(189-side/2-14,cy-side/2-14,side+28,side+28,25,10,White)
-	preview(189-side/2,cy-side/2,side)
-	var info := grid+("   ·   "+timer if timer else "")
-	caption(info,347,cy-144,339,77,34,Brown)
-	shuffle(403,cy-64,227,Pine,Color("e2ead2"))
-	start_button(360,cy+40,318,99,Pine,White,43,33)
+		paint(b,c.onkey if active else brown,pine if active else Color.TRANSPARENT,39)
+		if not active and h.saved_for(i+4): h.sheet(x+47,tabs+65,10,10,5,0,muted)
+	cafe_book(tabs+79,pine,brown)
+
+class Bookmark:
+	extends Control
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_colored_polygon([Vector2.ZERO,Vector2(w,0),Vector2(w,h),Vector2(w*0.5,h-8),Vector2(0,h)],Color("e77d39"))
+
+func daily_text() -> String:
+	var month := today.left(7)
+	var n: int = h.growth.p.months.get(month,0)
+	if n>=h.growth.month_size(month): return L.say("这幅画已收藏，去看看你的月徽章","Your new artwork and badge are ready")
+	if done: return L.say("今天的爪印已盖好","Today's paw print is in the journal")
+	var daily: String = h.daily_id(today)
+	if h.data.games.has(daily):
+		var tally: String = h.preview_model(daily).progress()
+		var left := int(tally.get_slice("/",1))-int(tally.get_slice("/",0))
+		return L.say("今天已填 %s 格 · 还差 %d 格","Today  %s cells filled  ·  %d to go") % [tally,left]
+	if n in [6,13,20]:
+		var trophy: String = L.t(h.hub.TROPHIES[(n+1)/7])
+		return L.say("今天解开，就能拿到%s","Solve today's puzzle to earn %s") % trophy
+	var side := int(daily[0])
+	var size := "%d×%d" % [side,side]
+	if n==0: return L.say("今天是 %s，来盖第一枚爪印","Today  %s  ·  Collect your first paw print") % size
+	return L.say("今天是 %s，来盖第 %d 枚爪印","Today  %s  ·  Collect paw print #%d") % [size,n+1]
+
+func daily_note(y: int) -> void:
+	var brown: Color = c.ink
+	var pine: Color = c.key
+	var muted: Color = c.soft
+	h.sheet(34,y+6,652,235,32,0,c.edge if c.night else Color("e6cd9f"))
+	h.sheet(34,y,652,235,32,0,c.card)
+	var book = h.flat("",34,y,652,102,h.hub.open_daily)
+	book.accessibility_name = L.t("挑战日历")
+	caption("每日挑战",60,y+7,216,50,31,brown,HORIZONTAL_ALIGNMENT_LEFT)
+	var target: String = h.hub.goal(today.left(7))
+	var fs := 23
+	var font: Font = h.theme.default_font
+	var width := ceili(font.get_string_size(target,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x)
+	while width>286 and fs>18:
+		fs-=1
+		width = ceili(font.get_string_size(target,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x)
+	h.picture("icons/trophy.svg",606-width-38,y+17,29,29).modulate = c.pop
+	caption(target,298,y+7,310,50,fs,muted,HORIZONTAL_ALIGNMENT_RIGHT)
+	var arrow = h.picture("icons/left.svg",624,y+15,32,32)
+	arrow.flip_h = true
+	arrow.modulate = muted
+	caption(daily_text(),60,y+54,604,42,23,pine,HORIZONTAL_ALIGNMENT_LEFT)
+	h.sheet(60,y+101,597,2,1,0,c.edge)
+	for i in 7:
+		var date: String = h.growth.shift(today,i-6)
+		var weekday := (int(Time.get_datetime_dict_from_datetime_string(date,true).weekday)+6)%7
+		var complete: bool = h.data.days.has(date)
+		var x := 51+89*i
+		var b = h.flat("",x,y+103,83,124,h.hub.day_detail.bind(date))
+		b.accessibility_name = L.t("每日挑战")+" "+date
+		b.set_meta("challenge",date)
+		if date==today:
+			h.sheet(x+2,y+103,79,120,20,0,Color("ffe8c2") if not c.night else Color("604127"))
+			var mark := Bookmark.new()
+			mark.size = Vector2(11,24)
+			mark.position = Vector2(x+5,y+102)
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.panel.add_child(mark)
+		var day := L.t("今日") if date==today else L.t("一二三四五六日")[weekday]
+		caption(day,x+(6 if date==today else 0),y+109,83,35,19 if L.english else 21,muted)
+		caption(date.right(2),x,y+139,83,46,31,brown)
+		if complete:
+			h.picture("icons/paw.svg",x+26,y+185,31,31).modulate = pine
+		elif h.data.games.has(h.daily_id(date)): h.sheet(x+25,y+197,33,6,3,0,c.pop)
+
+func cafe_book(top: int,pine: Color,brown: Color) -> void:
+	var depth := mini(400,344+extra/3)
+	var y := top+(height-top-depth)/2
+	var book = h.picture("art/cafe_book.svg",0,y,720,depth)
+	if c.night: book.modulate = Color("413734")
+	# Match the page center and whiskers in the book's 720 × 400 viewBox.
+	var scale_y := depth/400.0
+	var cy := y+roundi(174*scale_y)
+	var side := mini(282,roundi(340*scale_y)-34)
+	var tile = preview(200-side/2,cy-side/2,side)
+	if not c.night:
+		tile.skin = h.Kit.board_colors(c).merged({"card":Color("fffcf1"),"ink":pine,
+			"line":Color("998771"),"frame":Color("d5c8b2"),"fixed_bg":Color("ffebbe"),
+			"digit":Color("bc5427")},true)
+
+	var x := 391
+	var width := 258
+	var title_y := y+roundi(64*scale_y)
+	if timer:
+		caption(grid,x,title_y-42,width,47,35,brown)
+		caption(timer,x,title_y+2,width,34,25,pine)
+	else:
+		caption(grid,x,title_y-39,width,78,46,brown)
+	var start_y := cy+side/2-92
+	var gap := 16+(depth-344)/5
+	var change = h.flat("换一题",x,start_y-76-gap,width,76,h.swap,"swap",29,34)
+	paint(change,pine,c.peer if c.night else Color("e2ead2"),38)
+	var go := start_button(x,start_y,width,92,pine,c.onkey,46,33,"paw")
+	go.get_theme_stylebox("normal").shadow_size = 0
 
 func key_art(b: Button, file: String, depth: int) -> void:
 	var cap := TextureRect.new()
@@ -474,7 +572,7 @@ func key_art(b: Button, file: String, depth: int) -> void:
 	paint(b,Ink)
 	b.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
 	b.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
-	if not h.growth.p.effects: return
+	if not moving: return
 	b.button_down.connect(func(): b.position.y += depth)
 	b.button_up.connect(func(): b.position.y -= depth)
 
@@ -484,13 +582,14 @@ func handheld() -> void:
 	const Milk := Color("fff9e5")
 	h.backdrop.home_scene("arcade_shell",height,Color("f4a531"))
 	var name_y := 116+extra/12
-	brand(43,name_y,275,false,InkBlue)
+	var panel_text: Color = c.ink if c.night else InkBlue
+	brand(43,name_y,275,false,panel_text)
 	for i in 3:
 		var stripe = h.sheet(337+i*21,name_y+20,15,46,4,0,[Color("ef5740"),Color("f7f3d6"),Color("23796e")][i])
 		stripe.rotation = 0.35
 	var sound = h.flat("",470,name_y-1,215,84,h.home_sound)
 	sound.accessibility_name = L.t("关闭音效" if h.data.sound else "开启音效")
-	caption("输入音效",474,name_y,112,82,24,InkBlue)
+	caption("输入音效",474,name_y,112,82,24,panel_text)
 	h.sheet(598,name_y+17,84,48,24,0,Color("875928"))
 	h.sheet(600,name_y+19,80,45,23,0,Color("1a564b") if h.data.sound else Color("3d4445"))
 	h.sheet(602+(36 if h.data.sound else 0),name_y+20,41,41,21,0,Milk)
@@ -501,23 +600,20 @@ func handheld() -> void:
 	var side := mini(352,depth-124)
 	var lcd = h.board_preview(model,id,262-side/2,cy-side/2,side)
 	# Keep the handheld's monochrome palette local to the LCD.
-	lcd.skin = c.duplicate()
-	lcd.skin.merge({"card":Color("c8dea1"),"ink":InkGreen,"line":InkGreen,"frame":Color("71936d"),"digit":Color("32654b")},true)
+	lcd.skin = h.Kit.board_colors(c).duplicate()
+	lcd.skin.merge({"card":Color("c8dea1"),"ink":InkGreen,"clue":InkGreen,"line":InkGreen,"frame":Color("71936d"),"digit":Color("32654b")},true)
 	var split := 461
 	for i in 23: h.sheet(split,cy-158+i*14,3,7,0,0,Color("74946a"))
 	caption(grade,split,cy-169,174,60,36,InkGreen)
 	caption(grid,split,cy-110,174,52,32,InkGreen)
 	h.sheet(488,cy-45,121,3,0,0,Color("70936e"))
 	if h.data.timer:
-		var best := INF
-		for key in h.data.wins:
-			if key.count("/")==1 and int(key[0])==model.n: best = minf(best,h.data.wins[key])
 		caption(timer if timer else "00:00",split,cy-35,174,71,35,InkGreen)
-		caption("最快用时",split,cy+56,174,42,24,InkGreen)
-		caption(h.time_text(best) if best!=INF else "--:--",split,cy+97,174,61,32,InkGreen)
+	if wallpaper:
+		h.hub.month_art(wallpaper,473,cy+(49 if h.data.timer else -10),153,102,"handheld")
 	else:
-		caption("本档完成",split,cy+3,174,62,24,InkGreen)
-		caption(str(h.growth.p.stats.get("size"+str(model.n),0)),split,cy+68,174,81,45,InkGreen)
+		caption("本档完成",split,cy+(56 if h.data.timer else 3),174,44,24,InkGreen)
+		caption(str(h.growth.p.stats.get("size"+str(model.n),0)),split,cy+(97 if h.data.timer else 60),174,64,36,InkGreen)
 	var keys_y := top+depth+18+extra/12
 	for i in 6:
 		var active: bool = model.n==i+4
@@ -537,24 +633,58 @@ func handheld() -> void:
 		var unavailable: bool = not i and h.preview_history.get(model.n,[]).is_empty()
 		b.disabled = unavailable
 		if unavailable: glyph.modulate = Color("a2b0b6")
-		caption(b.accessibility_name,x,controls+66,177,57,27,InkBlue)
+		caption(b.accessibility_name,x,controls+66,177,57,27,panel_text)
 	var go = h.flat("",407,controls-130,258,258,h.start.bind(id))
 	go.accessibility_name = L.t("继续游戏" if saved else "开始游戏")
 	key_art(go,"arcade_start",7)
 	h.picture("icons/play.svg",500,controls-80,74,74).reparent(go)
 	caption(go.accessibility_name,435,controls-6,202,61,32,White).reparent(go)
 	var footer := height-147
+	var boot = h.flat("",288,footer-8,144,104,func(): pass)
+	boot.accessibility_name = L.say("长按开机","Hold to power up")
+	var hold := Timer.new()
+	hold.wait_time = 0.66
+	hold.one_shot = true
+	boot.add_child(hold)
+	boot.button_down.connect(hold.start)
+	boot.button_up.connect(hold.stop)
+	hold.timeout.connect(boot_sound.bind(boot))
 	for i in 2:
 		var x := 42+i*398
 		h.sheet(x-4,footer-3,246,93,47,0,Color("a4661a"))
 		h.sheet(x,footer+6,238,82,41,0,Color("4f5350"))
-		var b = h.flat("新手练习" if i else "每日挑战",x,footer,238,81,h.beginner if i else h.hub.open_daily,"grid" if i else "date",26,30)
+		var b = h.flat(L.say("等级奖励","Rewards") if i else "每日挑战",x,footer,238,81,h.hub.levels if i else h.hub.open_daily,"trophy" if i else "date",26,30)
 		paint(b,Milk,InkBlue,41,Color("43535d"))
-		if (i and h.saved_for(3)) or (not i and not done): h.sheet(x+202,footer+17,11,11,6,0,Color("ffbd32"))
+		if not i and not done: h.sheet(x+202,footer+17,11,11,6,0,Color("ffbd32"))
+
+func boot_sound(button: Button) -> void:
+	if h.data.sound:
+		var sound := AudioStreamPlayer.new()
+		sound.volume_db = linear_to_db(maxf(0.0001,h.data.sound_volume))
+		sound.stream = h.tone([329.63,493.88,659.26,987.77,1318.51,987.77,1318.51],0.085,"handheld")
+		button.add_child(sound)
+		sound.finished.connect(sound.queue_free)
+		sound.play()
+	if moving:
+		for i in 6:
+			var light = h.sheet(312+i*17,button.position.y+13,9,57,4,0,Color("fff4bf"))
+			light.self_modulate.a = 0
+			var t = light.create_tween()
+			t.tween_interval(i*0.05)
+			t.tween_property(light,"self_modulate:a",0.95,0.08).from(0.0)
+			t.tween_property(light,"self_modulate:a",0.0,0.3)
+			t.tween_callback(light.queue_free)
 
 func draw_classic(sample,key: String,resume: bool,update: bool) -> void:
 	prepare(sample,key,resume,update)
+	if wallpaper:
+		h.hub.month_art(wallpaper,0,0,720,436,c.id)
+		h.sheet(0,0,720,436,0,0,Color(c.bg,0.7))
 	h.flat("",18,20,86,84,h.open_themes,"palette",25,40)
+	if h.data.games and h.page=="home":
+		h.flat(L.t("进行中 %d") % h.data.games.size(),111,20,178,76,h.open_games,"clock",23,25)
+		if saved: h.label(L.t("已填 %s") % model.progress(),20,76,23,294,205)
+		elif h.return_game: h.flat("返回上局",294,20,205,76,h.restore_game,"undo",23,25)
 	h.flat("",512,20,88,84,h.hub.profile,"trophy",25,40)
 	h.flat("",608,20,88,84,h.settings,"settings",25,40)
 	var u := height/844.0

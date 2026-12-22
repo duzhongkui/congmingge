@@ -1,0 +1,276 @@
+extends RefCounted
+
+const L = preload("res://locale.gd")
+const PAGES := [
+	["快捷","Quick"],["页面","Pages"],["棋盘","Board"],["结算","Results"],
+	["日期","Dates"],["存档","Saves"],["设备","Device"],["记录","Notes"]]
+const CASES := {
+	"first":["首次进入游戏","First launch"],"compare":["棋盘同题对照","Compare 6×6"],
+	"last":["只剩最后一格","Last blank"],"multiple":["多局续玩","Multiple saves"],
+	"dense":["9×9 密集笔记","9×9 notes"],"skipped":["已跳过引导","Skipped intro"],
+	"interrupted":["引导中断","Paused intro"],"legacy":["旧版升级","Legacy save"],
+	"new":["全新测试档","Fresh sandbox"],"copy":["复制正式进度","Copy player save"],
+	"current":["复制正在玩的盘面","Copy current game"],"manual":["手动备份与恢复","Manual backups"],
+	"lab":["推理题库","Hint lab"],"home":["首页","Home"],"settings":["设置","Settings"],
+	"gallery":["主题馆","Themes"],"guide":["玩法教学","Guide"],"profile":["个人成长","Profile"],
+	"play":["对局","Play"],"pause":["暂停","Pause"],"reset":["重开确认","Reset dialog"],
+	"badges":["成就","Badges"],"daily":["每日挑战","Daily"],"surprise":["首页彩蛋","Easter egg"],
+	"theme/default":["默认开放","Default"],"theme/new":["刚解锁","New unlock"],
+	"theme/some":["部分解锁","Partial"],"theme/all":["全部解锁","All unlocked"],
+	"board/empty":["空盘","Empty"],"board/half":["半盘","Half solved"],"board/notes":["自动笔记","Notes"],
+	"board/line":["行列冲突","Duplicate"],"board/cage":["算式冲突","Cage error"],"board/wrong":["仅答案错","Answer only"],
+	"replay":["重玩","Replay"],"level":["升级前 1 XP","1 XP to level"],
+	"unlock":["主题前 1 XP","1 XP to theme"],"badge":["成就差 1 题","Next badge"],"daily_last":["每日最后一格","Daily last blank"],
+	"result/1":["一星","1 star"],"result/2":["二星","2 stars"],"result/3":["三星","3 stars"],
+	"result/first":["新难度","First clear"],"result/independent":["独立提升","New solo best"],
+	"result/daily":["每日挑战","Daily clear"],"result/level":["升级","Level up"],"result/many":["多项解锁","Unlocks"],
+	"calendar/start":["月初","Month start"],"calendar/first":["首次完成","First clear"],
+	"calendar/almost":["奖杯差一天","Near trophy"],"calendar/full":["全勤","Full month"],
+	"calendar/again":["重玩中","Replaying"],"calendar/four":["四行月历","4 rows"],
+	"calendar/five":["五行月历","5 rows"],"calendar/six":["六行月历","6 rows"],
+	"calendar/past":["跨月补做","Catch up"],"calendar/leap":["闰日","Leap day"],"calendar/year":["年度大师","Full year"]}
+const COUNTS := [0,1,8,9,50]
+var h
+var body: Control
+var y := 0
+
+func _init(host) -> void:
+	h = host
+
+func valid_id(id: String) -> bool:
+	if CASES.has(id): return true
+	for count in COUNTS:
+		if id in ["stats/"+str(count),"history/"+str(count)]: return true
+	return false
+
+func title(id: String) -> String:
+	if CASES.has(id): return CASES[id][int(L.english)]
+	if id.begins_with("stats/"): return L.say("统计 ","Stats ")+id.get_slice("/",1)
+	if id.begins_with("history/"): return L.say("战绩 ","History ")+id.get_slice("/",1)
+	return L.say("测试档","Sandbox")
+
+func render() -> void:
+	var dev = h.dev
+	h.screen("dev")
+	h.heading(L.say("开发调试中心","Developer tools"),dev.exit)
+	h.flat(L.say("退出","Exit"),594,6,100,74,dev.exit,"",24)
+	for i in PAGES.size():
+		h.btn(PAGES[i][int(L.english)],26+(i%4)*169,94+(i/4)*73,160,dev.select.bind(i),63,i==dev.tab,23)
+	var text: String = dev.status
+	if not text: text = L.say("独立测试档  ·  ","Sandbox  ·  ")+h.today()+"  ·  "+h.skins.title(h.skins.id)
+	h.label(text,242,63,23,28,664).add_theme_color_override("font_color",h.colors.key)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(26,315)
+	scroll.size = Vector2(670,h.panel_height()-336)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.panel.add_child(scroll)
+	body = Control.new()
+	body.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(body)
+	y = 7
+	match dev.tab:
+		0: quick()
+		1: pages()
+		2: board()
+		3: scores()
+		4: dates()
+		5: saves()
+		6: device()
+		7: reports()
+	body.custom_minimum_size = Vector2(641,y+18)
+	scroll.get_v_scroll_bar().value_changed.connect(offset_changed.bind(dev.tab))
+	scroll.set_deferred("scroll_vertical",dev.offsets.get(dev.tab,0))
+
+func offset_changed(value: float, index: int) -> void:
+	if h.dev.active and h.page=="dev": h.dev.offsets[index] = int(value)
+
+func add(child: Control) -> void:
+	child.reparent(body,false)
+	if child is Button: child.mouse_filter = Control.MOUSE_FILTER_PASS
+
+func label(text: String, height:=71, fs:=27) -> void:
+	add(h.label(text,y,height,fs,6,628))
+	y += height
+
+func controls(texts: Array, actions: Array, selected: int=-1) -> void:
+	var w := 644/texts.size()
+	for i in texts.size():
+		var b = h.btn(texts[i],i*w+6,y,w-10,actions[i] if actions[i] else func(): pass,74,i==selected,24)
+		b.disabled = not actions[i]
+		add(b)
+	y += 87
+
+func cases(ids: Array, selected: int=-1) -> void:
+	controls(ids.map(title),ids.map(func(id): return h.dev.run.bind(id)),selected)
+
+func list(ids: Array) -> void:
+	for id in ids:
+		if not id is String or not valid_id(id): continue
+		var rating: int = clampi(int(h.dev.meta.reports.get(id,{}).get("rating",0)),0,3)
+		var fav: bool = id in h.dev.meta.favorites
+		add(h.btn(title(id),6,y,337,h.dev.run.bind(id),68,false,24))
+		add(h.btn(h.dev.ratings()[rating],355,y,151,h.dev.run.bind(id),68,rating==1,21))
+		add(h.btn(L.say("移除","Remove") if fav else L.say("收藏","Pin"),518,y,120,pin.bind(id),68,fav,21))
+		y += 80
+
+func pin(id: String) -> void:
+	h.dev.favorite(id)
+	render()
+
+func quick() -> void:
+	cases(["first","compare"],0)
+	cases(["last","multiple"])
+	cases(["lab","current"])
+	controls([L.say("继续上次测试","Resume last test"),title("new")],[h.dev.resume if h.dev.available() else null,h.dev.run.bind("new")])
+	if h.dev.meta.favorites:
+		label(L.say("收藏场景","Pinned"))
+		list(h.dev.meta.favorites)
+	if h.dev.meta.recent:
+		label(L.say("最近测试","Recent tests"))
+		list(h.dev.meta.recent)
+	else:
+		label(L.say("场景使用独立存档，选择新场景可能替换上次测试。拖动 DEV 可移至屏幕边缘，轻点可展开操作。","Cases run in a separate save. A new case may replace the last test. Drag DEV to an edge or tap it for controls."),155,24)
+	cases(["copy","legacy"])
+
+func pages() -> void:
+	label(L.say("首局与教学","Onboarding"))
+	cases(["first","skipped","interrupted","legacy"])
+	label(L.say("直达页面","Jump to page"))
+	cases(["home","guide","settings","gallery"])
+	cases(["play","pause","reset","badges"])
+	cases(["profile","daily","result/3"])
+	label(L.say("主题开放状态","Theme access"))
+	cases(["theme/default","theme/new","theme/some","theme/all"])
+	label(L.say("游戏统计 · 累计局数","Statistics · games played"))
+	counts("stats")
+	label(L.say("近期战绩 · 条数","Recent history · records"))
+	counts("history")
+	label(L.say("8 局及以上样本含 1 局重玩。","Samples of 8+ include one replay."),64,23)
+
+func counts(prefix: String) -> void:
+	controls(COUNTS.map(func(n): return str(n)),COUNTS.map(func(n): return h.dev.run.bind(prefix+"/"+str(n))))
+
+func board() -> void:
+	cases(["compare","dense"],0)
+	label(L.say("题目键 · 如 6-4/63","Puzzle key · e.g. 6-4/63"))
+	var line := LineEdit.new()
+	line.text = h.dev.puzzle
+	line.position = Vector2(8,y)
+	line.size = Vector2(625,72)
+	line.max_length = 16
+	line.add_theme_font_size_override("font_size",27)
+	line.text_changed.connect(change_puzzle)
+	body.add_child(line)
+	y += 92
+	cases(["board/empty","board/half","board/notes"])
+	cases(["board/line","board/cage","board/wrong"])
+	label(L.say("进入对局后点 DEV，可在同一盘面切换样式。","Tap DEV during play to switch styles on the same board."),90,23)
+	cases(["lab","current"])
+	var enabled: bool = h.data.get("grace_ms",0)>0
+	controls([L.say("误触保护关","Grace off"),L.say("修正窗口 350ms","350 ms grace")],[grace.bind(false),grace.bind(true)],int(enabled))
+	cases(["multiple","last"])
+
+func change_puzzle(value: String) -> void:
+	h.dev.puzzle = value.strip_edges()
+
+func grace(enabled: bool) -> void:
+	h.data.grace_ms = 350 if enabled else 0
+	h.dev.save()
+	render()
+
+func scores() -> void:
+	label(L.say("完整流程 · 手动填最后一格","Live flow · fill the last blank"))
+	cases(["last","replay","daily_last"],0)
+	cases(["level","badge","unlock"])
+	label(L.say("零错误、独立解题各 1 星。自动笔记、组合、前两级提示只影响无辅助资格。错填后撤销仍计错。","No errors and independent play each add 1 star. Notes, combinations and early hints only affect aid-free eligibility. Undo keeps the error."),142,23)
+	label(L.say("仅预览 · 不验证实际发奖","Preview only · no awards"))
+	cases(["result/1","result/2","result/3"])
+	cases(["result/first","result/independent","result/daily"])
+	cases(["result/level","result/many"])
+	controls([L.say("重复结算校验","Check duplicate settlement")],[duplicate_award if has_paid_game() else null])
+
+func has_paid_game() -> bool:
+	return h.model and h.last_result.get("key")==h.key and h.growth.p.paid.has(h.model.state.get("session"))
+
+func duplicate_award() -> void:
+	if not has_paid_game(): return
+	var before := var_to_bytes(h.data)
+	var result: Dictionary = h.growth.settle(h.key,h.model.state,h.today())
+	h.dev.status = L.say("重复结算被拒绝，进度无变化","Repeated settlement rejected, no change") if result.is_empty() and var_to_bytes(h.data)==before else L.say("重复结算异常","Repeated settlement error")
+	render()
+
+func dates() -> void:
+	label(L.say("只改变测试档日期","Sandbox dates only"))
+	cases(["calendar/start","calendar/first","calendar/almost"])
+	cases(["calendar/full","calendar/again","daily_last"])
+	cases(["calendar/four","calendar/five","calendar/six"])
+	cases(["calendar/past","calendar/leap","calendar/year"])
+	label(L.say("打开当前测试档","Continue this sandbox"))
+	cases(["home","daily","profile"])
+	label(L.say("跨月补做预设为 3 月 2 日，2 月还差一天。","Catch-up uses March 2 with one unfinished February day."),96,24)
+
+func saves() -> void:
+	label(L.say("选择独立测试档","Choose sandbox data"))
+	cases(["new","copy"])
+	cases(["legacy","multiple","current"])
+	controls([L.say("重启并继续上次测试","Reload previous sandbox")],[h.dev.resume if h.dev.available() else null])
+	label(L.say("故障模拟 · 仅操作 DEV 存档","Fault tests · DEV save only"))
+	controls([L.say("损坏主档并恢复","Corrupt and recover"),L.say("模拟写入失败","Failed write")],[h.dev.storage_test.bind(true),h.dev.storage_test.bind(false)])
+	cases(["manual"])
+	label(L.say("异常退出后仍默认进入正式环境。重新从设置进入此页，选择继续上次测试。","After restarting the app, your player save loads first. Reopen DEV and resume the test here."),154,24)
+
+func device() -> void:
+	label(h.dev.metrics(),102,22)
+	controls(["中文","English"],[language.bind(false),language.bind(true)],int(L.english))
+	controls([L.say("设备实测","Actual"),"720 × 1280","720 × 1558"],[height.bind(0),height.bind(1280),height.bind(1558)],[0,1280,1558].find(h.dev.sim_height))
+	controls([L.say("实测开孔","Actual inset"),"+80","+140"],[inset.bind(0),inset.bind(80),inset.bind(140)],[0,80,140].find(h.dev.sim_top))
+	controls([L.say("显示安全区 / 触点","Hit boxes / touches"),L.say("振动","Vibrate")],[bounds,vibrate],0 if h.dev.show_bounds else -1)
+	label(L.say("模拟开孔仍需真机复核。","Confirm simulated insets on a real device."),64,21)
+	cases(["first","home","play","pause"])
+	label(L.say("试听与循环","Sound & loop"))
+	controls([L.say("音乐","Music"),L.say("曲尾","Loop end"),L.say("恢复","Restore"),L.say("落笔","Note SFX")],[audition.bind(false),audition.bind(true),h.music.restore,h.sound_note.play])
+	cases(["surprise","result/3","settings"])
+	label(L.say("猫咪首页 · 预览时段","Catnap · local time preview"))
+	var hours := [-1,6,9,14,18,22]
+	controls([L.say("系统","Auto"),"06h","09h","14h","18h","22h"],hours.map(func(t): return preview_hour.bind(t)),hours.find(h.dev.hour))
+
+func preview_hour(hour: int) -> void:
+	h.dev.hour = hour
+	h.skins.apply("cafe")
+	h.dev.run("home")
+
+func reports() -> void:
+	label(L.say("最近测试 · 状态与收藏","Recent tests · status and pins"))
+	list(h.dev.meta.recent)
+	if not h.dev.meta.recent: label(L.say("尚无测试记录","No tests yet"))
+	label(L.say("在场景中展开 DEV，输入预期和实际结果后可复制复现信息。所有记录留在本机。","Expand DEV in a case to record expected and observed results, then copy a report. Records stay on this device."),145,23)
+
+func language(english: bool) -> void:
+	h.data.lang = "en" if english else "zh"
+	L.english = english
+	h.dev.save()
+	render()
+
+func height(value: int) -> void:
+	h.dev.sim_height = value
+	render()
+
+func inset(value: int) -> void:
+	h.dev.sim_top = value
+	render()
+
+func bounds() -> void:
+	h.dev.show_bounds = not h.dev.show_bounds
+	render()
+
+func vibrate() -> void:
+	if OS.has_feature("mobile"): Input.vibrate_handheld(80,h.data.get("buzz_strength",1.0))
+	else: h.dev.status = L.say("请在手机上验证振动","Verify vibration on a phone")
+	render()
+
+func audition(tail: bool) -> void:
+	if not h.data.music:
+		h.data.music = true
+		h.dev.status = L.say("已在测试档开启音乐","Music enabled for this test")
+		render()
+	h.music.audition(h.skins.id,tail)
