@@ -9,7 +9,7 @@ const SAVE := "user://dev_progress.dat"
 const REPORT := "user://dev_tests.json"
 const QUICK := ["first","compare","last","multiple"]
 const ORIGINAL := ["data","growth","hub","skins","gallery","model","key","proof","proof_index","elapsed",
-	"locked","last_result","reward_text","preview_history","preview_key","choices","home_board","onboarding",
+	"last_result","reward_text","preview_history","preview_key","choices","home_board","onboarding",
 	"lesson_step","recovered","hub_back","games_back","games_offset","return_game","orbit_preview"]
 var h
 var backup
@@ -91,7 +91,7 @@ func open(paused: bool) -> void:
 		return
 	back_paused = paused
 	for key in ORIGINAL: original[key] = h.get(key)
-	for key in ["pages","frame_index","stage","report","inquiry","detailed","revealed","counted"]:
+	for key in ["pages","frame_index","stage","report","detailed","revealed"]:
 		coach_state[key] = h.coach.get(key)
 	h.coach.pages = []
 	h.coach.report = ""

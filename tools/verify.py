@@ -15,13 +15,13 @@ JIANGNAN_TESTS = ("jiangnan", "south_audio", "south_keepsakes", "river_swim", "s
 SUITES = {
     "ui": ("experience", "dev", "play", "themes", "collectibles", "sky", "hub", "credits", *JIANGNAN_TESTS),
     "jiangnan": JIANGNAN_TESTS,
-    "hints": ("notes", "lessons", "hint_text", "hint_board", "play", "growth"),
+    "hints": ("single_moves", "notes", "lessons", "hint_text", "hint_board", "play", "growth"),
     "growth": ("growth", "hub", "lessons"),
     "rules": ("round", "reasoner"),
 }
 MARKERS = {
     "experience": "PASS in-game guide", "dev": "DEV & backups OK", "play": "PASS bilingual play", "themes": "PASS themes", "sky": "PASS fixed levels",
-    "notes": "PASS Protected notes",
+    "notes": "PASS Protected notes", "single_moves": "PASS Single moves",
     "collectibles": "PASS Collectibles",
     "hub": "PASS hub", "growth": "PASS 100 achievements", "round": "PASS 5300",
     "lessons": "PASS 32 bilingual lessons", "reasoner": "PASS reordered play 5300",

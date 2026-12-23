@@ -43,7 +43,7 @@ func valid(profile: Dictionary) -> bool:
 	for name in ["last","lang","wallpaper"]:
 		if not profile.get(name) is String: return false
 	if profile.lang not in ["zh","en"] or not integer(profile.get("mode"),0,2): return false
-	if not profile.get("link_notes",true) is bool: return false
+	if not profile.get("link_notes",true) is bool or not profile.get("clean_cage",true) is bool: return false
 	if not profile.get("show_target",true) is bool or not integer(profile.get("honors_layout",0),0,2): return false
 	if not integer(profile.get("appearance"),0,2) or not integer(profile.get("visit",0)): return false
 	for name in ["intro","timer","clean","sound","music","buzz","advance","dark","focus","peers","region"]:
@@ -181,14 +181,39 @@ static func annotations(n: int, excluded, strikes, premises) -> bool:
 static func review(record,n: int) -> bool:
 	if not record is Dictionary or not digits(record.get("values"),n,n): return false
 	if not integer(record.get("query"),0,n) or not integer(record.get("index")) or not record.get("lang") is bool: return false
+	if record.has("notes") and not digits(record.notes,n,(2<<n)-2): return false
 	var step = record.get("step")
 	if not step is Dictionary or not Lesson.NAMES.has(step.get("technique")): return false
 	if not integer(step.get("target"),0,n*n-1) or not integer(step.get("result"),0,n): return false
+	if step.get("live",false):
+		if not step.get("changes") is Dictionary or not step.changes.has(step.target): return false
+		for i in step.changes:
+			if not integer(i,0,n*n-1) or not step.changes[i] is Array: return false
+			for d in step.changes[i]:
+				if not integer(d,1,n): return false
+		if step.has("cleanup"):
+			if not step.cleanup is Dictionary or not step.result: return false
+			for group in ["lines","regions"]:
+				if not omissions(step.cleanup.get(group),n): return false
+		if step.technique=="hidden_single":
+			if not step.get("evidence") is Dictionary: return false
+			for i in step.evidence:
+				if not integer(i,0,n*n-1) or not integer(step.evidence[i],-2,n*n-1): return false
+		if step.technique in ["clean_notes","correct","review_notes"]:
+			if not step.get("reasons") is Dictionary: return false
+			for i in step.changes:
+				if not step.reasons.has(i): return false
 	if not step.get("why") is String or not step.get("context",{}) is Dictionary: return false
 	for name in ["source_cells","eliminate"]:
 		if not step.get(name) is Array: return false
 		for i in step[name]:
 			if not integer(i,0,n*n-1 if name=="source_cells" else n): return false
+	return true
+
+static func omissions(cells,n: int) -> bool:
+	if not cells is Dictionary: return false
+	for i in cells:
+		if not integer(i,0,n*n-1) or not integer(cells[i],2,(2<<n)-2) or (cells[i]&1): return false
 	return true
 
 static func edited_notes(cells, n: int) -> bool:
@@ -201,7 +226,7 @@ static func valid_board(s: Dictionary,n: int) -> bool:
 	var mask := (1<<(n+1))-1
 	if not digits(s.get("values"),n,n) or not digits(s.get("notes"),n,mask): return false
 	if s.has("automatic") and not digits(s.automatic,n,mask): return false
-	if not edited_notes(s.get("edited_notes",{}),n): return false
+	if not edited_notes(s.get("edited_notes",{}),n) or not omissions(s.get("omitted",{}),n): return false
 	if not integer(s.get("errors")) or not integer(s.get("hints")) or not number(s.get("time")): return false
 	if not integer(s.get("cursor",0),0,n*n-1) or not s.get("pencil",false) is bool: return false
 	for name in ["teaching","depth","inputs","recent"]:
@@ -216,10 +241,11 @@ static func valid_board(s: Dictionary,n: int) -> bool:
 	for history in ["past","future"]:
 		if not s.get(history) is Array: return false
 		for snapshot in s[history]:
-			if not snapshot is Array or snapshot.size()<3 or snapshot.size()>8: return false
+			if not snapshot is Array or snapshot.size()<3 or snapshot.size()>9: return false
 			if not digits(snapshot[0],n,n) or not digits(snapshot[1],n,mask): return false
 			if not integer(snapshot[2],0,n*n-1): return false
 			if snapshot.size()>3 and not digits(snapshot[3],n,mask): return false
+			if snapshot.size()>8 and not omissions(snapshot[8],n): return false
 			if snapshot.size()>7 and not edited_notes(snapshot[7],n): return false
 			if not annotations(n,snapshot[4] if snapshot.size()>4 else {},snapshot[5] if snapshot.size()>5 else {},snapshot[6] if snapshot.size()>6 else {}): return false
 	return true

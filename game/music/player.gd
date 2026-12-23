@@ -18,10 +18,8 @@ var playing_sample := false
 var resume_at := 0.0
 var resume_track := ""
 var muted := false
-var in_round := false
 var dim := 0.0
 var level := 0.0
-var lead := 1.0
 var background := false
 var next_clock_check := 0.0
 
@@ -122,7 +120,7 @@ func scene(where: String) -> void:
 	if where not in ["try_skin","peek","preview_end","gallery","songbook"]: restore()
 	if where in ["pause","reset","options"]: muted = true
 	if where in ["home","settings","play","win","hub","dev"]: muted = false
-	in_round = where in ["play","hint","combinations","notes","report"]
+	if where not in ["win","preview_end"]: dim = 0.0
 	if not playing_sample: change(h.skins.id)
 	next_clock_check = 30.0
 
@@ -150,21 +148,14 @@ func _process(delta: float) -> void:
 			next_clock_check = 30.0
 	dim = maxf(0,dim-delta)
 	var quiet := muted and not playing_sample
-	var solving := in_round and not playing_sample
 	var volume: float = 0.0 if quiet or (not h.data.music and not sample_score) else h.data.music_volume
 	if dim>0: volume *= 0.22
-	if solving: volume *= 0.56
-	if solving and arrangement=="south_whisper" and h.page in ["hint","report"]: volume *= .38
 	level = move_toward(level,volume,delta*(3.0 if dim>0 else 1.25))
-	var reading: bool = solving and h.page in ["hint","report"]
-	lead = move_toward(lead,.09 if reading else (.19 if solving else 1.0),delta*1.7)
-	mix(layers[0],level)
-	mix(layers[1],level*lead)
+	for channel in layers: mix(channel,level)
 	if not ambient_track: return
 	var water := 0.0
 	if not quiet and track=="south" and h.data.get("ambience",false):
 		water = h.data.get("ambient_volume",0.4)
-		if solving: water *= 0.42
 		if dim>0: water *= 0.22
 	ambient_level = move_toward(ambient_level,water,delta*1.1)
 	mix(lakeside,ambient_level)

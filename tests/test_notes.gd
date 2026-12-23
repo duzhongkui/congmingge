@@ -22,6 +22,28 @@ func press(title: String) -> void:
 			return
 	assert(false,title)
 
+func check_cleanup_settings() -> void:
+	var legacy: Dictionary = ui.data.duplicate(true)
+	legacy.erase("clean_cage")
+	for enabled in [false,true]:
+		legacy.clean = enabled
+		ui.reload_profile(legacy)
+		assert(ui.data.clean==enabled and ui.data.clean_cage==enabled)
+	assert(ui.dev.write_profile(ui.data))
+	ui.settings()
+	for title in ["清理行列笔记","清理区域笔记"]:
+		for button in ui.panel.find_children("*","Button",true,false):
+			if button.accessibility_name==title:
+				button.pressed.emit()
+				break
+		var saved: Dictionary = ui.dev.saved().profile
+		assert(not saved.clean and saved.clean_cage==(title=="清理行列笔记"))
+		ui.reload_profile(saved)
+		assert(ui.data.clean==saved.clean and ui.data.clean_cage==saved.clean_cage)
+		ui.settings()
+	ui.reload_profile(legacy)
+	ui.home()
+
 func check_edits() -> void:
 	var m = ui.dev.fixtures.round_for("4-4/203")
 	m.auto_notes()
@@ -95,6 +117,7 @@ func run() -> void:
 	ui.dev.hour = 14
 	ui.dev.sim_height = 1280
 	var dev = ui.dev
+	check_cleanup_settings()
 	check_edits()
 	dev.run("notes/protect")
 	assert(ui.page=="play" and ui.model.state.notes.slice(0,4)==[10,26,0,0])

@@ -92,6 +92,8 @@ def generated(theme: str, kind: str, script: str, detail: str) -> Record:
 def describe(file: Path, path: str, data: bytes) -> Record:
     stem, ext = file.stem, file.suffix.lower()
     folder = path.rsplit("/", 1)[0] + "/"
+    if path == FONTS + "punctuation.ttf":
+        return generated(SHARED, "字体", "tools/punctuation.py", "程序绘制中文顿号及句号，供数字和坐标混排使用")
     if folder == FONTS and ext == ".ttf":
         return font_record(path, stem, data)
     if folder == "game/themes/insignia/" and ext == ".svg":

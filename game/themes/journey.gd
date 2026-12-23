@@ -71,9 +71,6 @@ func _draw() -> void:
 			for i in 5:
 				var q := Vector2(810-210*(clock-herd)+i*74,268+sin(12*t+i)*6+i*7)
 				draw_texture_rect(pet,Rect2(q,Vector2(74,59)),false)
-		if dark:
-			for i in 11:
-				draw_circle(Vector2(218+sin(4*t+i)*7,338-i*2-sin(5*t+i)*4),9-i*0.6,Color("ffae43",0.6))
 		for i in 30:
 			var p := Vector2(fposmod(i*108.3+sin(t+i)*24+t*9,720),fposmod(i*49.7+t*(15+i%11),452))
 			if snow: draw_circle(p,1+i%3,Color("fffef0"))

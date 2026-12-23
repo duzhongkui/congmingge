@@ -27,7 +27,7 @@ mark award_techniques task_rewards count_month run_length observe settle
 _generate hidden_single propagate subset line_math contradiction smallest probe joint
 project allowed line_name location update_level
 show_hint apply_hint close_hint set_level move_number
-toggle_pen number_down number_release number_up input_digit confirm_reset daily_id
+toggle_pen commit_notes toggle_notes input_digit confirm_reset daily_id
 update_clock""".split()
 names = {key:f"_cg{i:03x}" for i,key in enumerate(symbols)}
 tokens = re.compile(r'"(?:[^"\\]|\\.)*"|#[^\n]*|\b[A-Za-z_]\w*\b')
@@ -46,7 +46,7 @@ def required_import(archive, source):
     """Follow the exported .import mapping to the actual Godot resource."""
     path = "assets/" + source + ".import"
     mapping = archive.read(path).decode("utf8")
-    suffix = ".oggvorbisstr" if source.endswith(".ogg") else ".ctex"
+    suffix = {".ogg": ".oggvorbisstr", ".ttf": ".fontdata"}.get(Path(source).suffix, ".ctex")
     prefix = ".godot/imported/" + Path(source).name + "-"
     targets = re.findall(r'^path(?:\.[\w.]+)?="res://([^"]+)"', mapping, re.MULTILINE)
     if not targets:
@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         (grids/(group+".bin")).write_bytes(gzip.compress(raw,mtime=0))
     run("--import")
     # Run the same checks on the staged, renamed scripts and packed grids.
-    for name in ("play", "notes", "lessons", "hint_text", "hint_board", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
+    for name in ("play", "notes", "single_moves", "lessons", "hint_text", "hint_board", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
         test = (ROOT/f"tests/test_{name}.gd").read_text(encoding="utf8")
         script = stage/f"smoke_{name}.gd"
         script.write_text(tokens.sub(lambda m:names.get(m[0],m[0]),test),encoding="utf8")
@@ -141,15 +141,16 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
     with ZipFile(draft) as archive:
         files = archive.namelist()
         assert not any(f.endswith((".gd",".py","bank.json")) or "/smoke_" in f for f in files)
-        for entry in ("hints/coach.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
+        for entry in ("hints/coach.gdc","hints/next_move.gdc","hints/move_text.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
             assert "assets/"+entry in files, entry
         for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc",
-                      "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","ui/preferences.gdc","ui/credits.gdc","ui/prize.gdc",
+                      "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","ui/preferences.gdc","ui/note_strip.gdc","ui/credits.gdc","ui/prize.gdc",
                       "progression/jiangnan_book.gdc","progression/jiangnan_seal.gdc","progression/keepsake.gdc","progression/honors.gdc"):
             assert "assets/"+entry in files, entry
         for theme in ("cafe","orbit","handheld","south","north","abyss","arcana"):
             for stem in ("chords","melody"):
                 required_import(archive, f"music/{theme}_{stem}.ogg")
+        required_import(archive, "themes/fonts/punctuation.ttf")
         check_jiangnan(archive)
         check_notices(archive)
         assert "res/mipmap-anydpi-v26/icon.xml" in files

@@ -53,11 +53,12 @@ func run():
 		ui.combinations()
 		await snap("combos")
 		ui.play()
+		ui.fill_notes()
 		ui.hint()
 		await snap("hint")
-		ui.show_hint(2)
+		ui.show_hint(4)
 		await snap("method")
-		ui.show_hint(3,1)
+		ui.show_hint(3)
 		await snap("why")
 		ui.coach.why()
 		for j in 5:
@@ -96,9 +97,6 @@ func run():
 		ui.model.state.time = 243.0
 		ui.refresh()
 		await snap("9")
-		ui.locked = 5
-		ui.refresh()
-		await snap("locked")
 		ui.leave()
 		await snap("resume")
 		ui.open_games()

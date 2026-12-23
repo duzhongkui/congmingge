@@ -52,7 +52,7 @@ func draw(layout: int) -> void:
 	if not p.earned:
 		var intro := targets.filter(func(a):return a.category==hub.categories[0])
 		targets = intro+targets.filter(func(a):return a.category!=hub.categories[0])
-	var area: ScrollContainer = hub.begin_list(93)
+	var area: ScrollContainer = hub.begin_list()
 	var y := 0
 	match layout:
 		0:
@@ -71,11 +71,14 @@ func draw(layout: int) -> void:
 			else: h.sheet(253,4,214,27,4,0,Color("f7c75b",0.78)).rotation = -0.04
 			text(month,53,221,185,65,27,c.key,HORIZONTAL_ALIGNMENT_LEFT)
 			var title := text("Lv.%d  ·  %s" % [g.level,g.title()],235,221,424,65,29,c.ink,HORIZONTAL_ALIGNMENT_RIGHT)
+			h.victory.fit(title)
 			if g.enabled(90): hub.rewards.shimmer(title)
 			if g.enabled(50):
 				hub.seal(int(g.today.left(4)),0,501,59,120)
 				hub.rewards.stand(561,173,0.93)
-			meter(52,298,615,ratio())
+			var xp := L.t("已满级") if g.level==100 else "%d / %d EXP" % [g.progress,50+20*g.level]
+			text(xp,53,279,185,39,20,c.soft,HORIZONTAL_ALIGNMENT_LEFT)
+			meter(243,293,416,ratio())
 			h.flat("",38,215,644,103,hub.levels).accessibility_name = L.t("等级奖励")
 			y = cabinet(323)
 			metrics(y)
@@ -123,7 +126,7 @@ func hero(map:=false) -> void:
 		hub.medal(a,cx-81,57,162)
 	elif h.is_story(): h.mascot(cx-80,67,160,146)
 	else: hub.emblem(h.panel,9,4,cx-76,64,152)
-	var heading: String = g.title() if not map or g.enabled(90) else L.say("勋章图鉴","Badge atlas")
+	var heading: String = g.title() if not map or p.title or g.enabled(90) else L.say("勋章图鉴","Badge atlas")
 	var xp := L.t("已满级") if g.level==100 else "%d / %d EXP" % [g.progress,50+20*g.level]
 	var title := text(heading,x,42,363,69,37,front,HORIZONTAL_ALIGNMENT_LEFT)
 	h.victory.fit(title)
@@ -147,7 +150,7 @@ func painted_cover(map: bool) -> void:
 		Keepsake.place(h,0,488,67,147)
 	if g.enabled(50): hub.rewards.stand(561,221,0.81)
 	var front := Color("fff6dd")
-	var heading: String = L.say("江南珍藏","Jiangnan collection") if map else g.title()
+	var heading: String = L.say("江南珍藏","Jiangnan collection") if map and not p.title else g.title()
 	var title := text(heading,72,36,392,65,36,front,HORIZONTAL_ALIGNMENT_LEFT)
 	h.victory.fit(title)
 	if g.enabled(90): hub.rewards.shimmer(title)
@@ -226,6 +229,7 @@ func cell(a: Dictionary,x: int,y: int,width: int,side: int,featured: bool,area: 
 		caption.add_theme_font_size_override("font_size",caption.get_theme_font_size("font_size")-1)
 	var status: String = "?" if hidden else count(a)
 	if got: status = L.say("已归档","Archived") if a.get("archived",false) else p.earned[a.id]
+	if got and p.title==a.id: status = L.say("佩戴中","Equipped")
 	text(status,x,y+side+78,width,38,21,c.soft)
 	h.flat("",x,y,width,side+115,hub.detail.bind(a,true) if featured else hub.open_badge.bind(a,area)).accessibility_name = name
 
@@ -289,16 +293,12 @@ func album(filter: int,offset: int) -> void:
 	var entries: Array = g.catalog.duplicate()
 	for a in g.archived:
 		if p.earned.has(a.id): entries.append(a)
-	var value: float = float(g.active_earned())/g.catalog.size()
-	if hub.drawer>=0:
-		entries = hub.drawer_items(hub.drawer)
-		value = float(entries.filter(func(a):return p.earned.has(a.id)).size())/entries.size()
-	meter(48,105 if c.id=="south" else 96,624,value)
+	if hub.drawer>=0: entries = hub.drawer_items(hub.drawer)
 	for i in 3:
 		var title: String = [L.t("全部"),L.t("已获得"),L.say("未获得","Locked")][i]
-		h.flat(title,39+i*214,128,214,74,hub.select_tab.bind(i),"",27).add_theme_color_override("font_color",c.key if filter==i else c.soft)
-		if i==filter: h.sheet(109+i*214,198,74,5,2,0,c.key)
-	var area: ScrollContainer = hub.begin_list(227)
+		h.flat(title,39+i*214,110,214,74,hub.select_tab.bind(i),"",27).add_theme_color_override("font_color",c.key if filter==i else c.soft)
+		if i==filter: h.sheet(109+i*214,180,74,5,2,0,c.key)
+	var area: ScrollContainer = hub.begin_list(201)
 	var y := 0
 	for name in hub.categories:
 		var all_items := entries.filter(func(a): return a.category==name)

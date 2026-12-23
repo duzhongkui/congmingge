@@ -7,7 +7,7 @@ func _init() -> void:
 	run.call_deferred()
 
 func sliders() -> Array:
-	return ui.panel.find_children("*","HSlider",false,false)
+	return ui.panel.find_children("*","HSlider",true,false)
 
 func stems(name_: String,shore: String) -> void:
 	music._process(2.0)
@@ -59,6 +59,13 @@ func settings() -> void:
 	ui.toggle("ambience",false)
 	assert(is_equal_approx(ui.data.ambient_volume,.4))
 
+func check_mix() -> void:
+	music._process(1)
+	for channel in music.layers:
+		if channel.stream:
+			assert(not channel.stream_paused and is_equal_approx(db_to_linear(channel.volume_db),ui.data.music_volume))
+	assert(not music.lakeside.stream_paused and is_equal_approx(db_to_linear(music.lakeside.volume_db),ui.data.ambient_volume))
+
 func transport() -> void:
 	ui.home()
 	music._process(1.0)
@@ -66,8 +73,10 @@ func transport() -> void:
 	var lake = music.lakeside.stream
 	ui.start("6-4/63")
 	music._process(1)
-	assert(music.in_round and music.lead<.2)
-	assert(music.level<ui.data.music_volume and music.ambient_level<ui.data.ambient_volume)
+	check_mix()
+	ui.hint()
+	check_mix()
+	ui.play()
 	assert(music.layers[0].stream==score and music.lakeside.stream==lake)
 	ui.pause_game()
 	music._process(1)
@@ -79,12 +88,12 @@ func transport() -> void:
 	assert(music.layers[0].stream_paused and music.lakeside.stream_paused)
 	ui.play()
 	music._process(1)
-	assert(not music.lakeside.stream_paused and not music.layers[0].stream_paused)
+	check_mix()
 	music.suspend(true)
 	assert(music.lakeside.stream_paused and music.layers[1].stream_paused)
 	music.suspend(false)
 	music._process(1)
-	assert(not music.lakeside.stream_paused and not music.layers[0].stream_paused)
+	check_mix()
 	ui.home()
 
 func songbook() -> void:
@@ -95,7 +104,7 @@ func songbook() -> void:
 			ui.dev.sim_height = height
 			ui.settings()
 			var opened := false
-			for b in ui.panel.find_children("*","Button",false,false):
+			for b in ui.panel.find_children("*","Button",true,false):
 				if b.accessibility_name.begins_with(ui.L.say("江南曲目","River music")):
 					b.pressed.emit()
 					opened = true
@@ -131,10 +140,10 @@ func songbook() -> void:
 	prefs.pick_song("whisper")
 	ui.start("6-4/63")
 	music._process(1)
-	assert(is_equal_approx(music.level,ui.data.music_volume*.56) and music.arrangement=="south_whisper")
+	assert(music.arrangement=="south_whisper")
+	check_mix()
 	ui.hint()
-	music._process(1)
-	assert(is_equal_approx(music.level,ui.data.music_volume*.56*.38) and music.lead<.1 and not music.layers[0].stream_paused)
+	check_mix()
 	ui.play()
 	ui.pause_game()
 	ui.settings(true)

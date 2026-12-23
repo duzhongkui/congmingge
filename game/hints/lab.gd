@@ -87,7 +87,7 @@ func fixture() -> Array:
 
 func launch(index: int) -> void:
 	if not active:
-		for field in ["model","key","growth","locked","elapsed","proof","proof_index"]:
+		for field in ["model","key","growth","elapsed","proof","proof_index"]:
 			original[field] = h.get(field)
 		active = true
 	current = posmod(index,cases.size()+1)
@@ -103,7 +103,6 @@ func launch(index: int) -> void:
 	h.model.selected = int(entry[4])
 	h.growth = preload("res://progression/growth.gd").new(h.data.duplicate(true),h.order.layouts,h.order.practice,h.growth.today)
 	h.growth.begin(h.key,state)
-	h.locked = 0
 	h.elapsed = 0.0
 	h.play()
 

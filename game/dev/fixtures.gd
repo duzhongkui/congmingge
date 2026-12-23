@@ -302,6 +302,54 @@ func note_protection() -> void:
 	h.start(id)
 	h.refresh(L.say("点自动笔记，首行前三格应保持原样，第四格会补齐。","Tap Auto notes. Only the last cell in row one should fill."))
 
+func move_example(kind: String) -> void:
+	fresh("",true,true)
+	var id := "9-5/70" if kind in ["legend","marks","cage","last_gap"] else "5-4/181"
+	var m = round_for(id)
+	if kind=="marks":
+		m.state["values"][45] = 7
+	elif kind in ["legend","cage","last_gap"]:
+		for i in [4,13,19,22,28,29,36,37,38,45,64,73,74]: m.state["values"][i] = m.answer[i]
+	if kind=="last_gap":
+		for i in [0,1,2,3,9,10,11,12,16,17,21,23,26,30]: m.state["values"][i] = m.answer[i]
+	if kind!="marks": m.auto_notes()
+	match kind:
+		"cage":
+			for i in [0,1,2,9,10]:
+				m.selected = i
+				m.enter(m.answer[i],true)
+		"last_gap":
+			var stale := {27:8,48:3,57:7,58:8,76:7}
+			for i in stale: m.state.notes[i] |= 1<<stale[i]
+		"legend":
+			m.dismiss(3,[2])
+			m.dismiss(7,[3])
+			m.selected = 3
+			m.enter(6,false)
+		"partial":
+			m.pencil = true
+			m.selected = 4
+			m.enter(3,true)
+			m.pencil = false
+		"single": m.apply_changes(m.next_hint())
+		"complete":
+			for i in [0,3,4]:
+				m.state.notes[i] = 0
+				m.state.automatic[i] = 0
+			m.state.notes[0] = 4
+			m.state.edited_notes[0] = true
+		"bad":
+			for i in [0,1,3,4]: m.state.notes[i] = (2<<m.n)-2
+		"values":
+			for i in [0,1,3]:
+				m.selected = i
+				m.enter(m.answer[i]%m.n+1,false)
+	m.selected = {"marks":36,"legend":3,"last_gap":48,"cage":11}.get(kind,0)
+	m.state.past.clear()
+	install(id,m)
+	if kind!="marks": h.growth.assist(m.state,"自动笔记")
+	h.start(id)
+
 func preview_notes(arg: String) -> void:
 	fresh()
 	if arg=="protect":
@@ -313,7 +361,7 @@ func preview_notes(arg: String) -> void:
 		h.toggle_pen()
 		h.input_digit(1)
 		h.input_digit(3)
-	h.hint()
+	h.coach.begin(true)
 	h.show_hint(3,int(arg=="cross"))
 	if arg in ["sum","hand"]: h.coach.render(1)
 
@@ -330,6 +378,7 @@ func run(id: String) -> void:
 			h.start(SAMPLE)
 			h.pick(15)
 		"notes": preview_notes(arg)
+		"move": move_example(arg)
 		"song":
 			fresh()
 			h.skins.owned.south = true

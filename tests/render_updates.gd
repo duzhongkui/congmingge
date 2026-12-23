@@ -48,7 +48,7 @@ func run():
 		await snap("notes9")
 		ui.hub.toggle_bookmark(ui.key,1,ui.play)
 		ui.settings()
-		var sliders = ui.panel.find_children("*","HSlider",false,false)
+		var sliders = ui.panel.find_children("*","HSlider",true,false)
 		sliders[0].value = 40
 		sliders[1].value = 75
 		await snap("vol")

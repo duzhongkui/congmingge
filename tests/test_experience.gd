@@ -130,7 +130,7 @@ func victory() -> void:
 func controls() -> void:
 	assert(ui.data.show_target and ui.data.music and is_equal_approx(ui.data.music_volume,0.4))
 	ui.settings()
-	var sliders = ui.panel.find_children("*","HSlider",false,false)
+	var sliders = ui.panel.find_children("*","HSlider",true,false)
 	assert(sliders.size()==2)
 	sliders[0].value = 27
 	assert(ui.data.music and is_equal_approx(ui.data.music_volume,0.27))
@@ -140,9 +140,16 @@ func controls() -> void:
 	assert(ui.data.music and is_equal_approx(ui.data.music_volume,0.27))
 	ui.home()
 
+func check_mix(gain: float) -> void:
+	ui.music._process(2.0)
+	for layer in ui.music.layers:
+		if not layer.stream: continue
+		assert(not layer.stream_paused and is_equal_approx(db_to_linear(layer.volume_db),gain))
+
 func media() -> void:
 	ui.music._process(2.0)
-	assert(ui.music.track=="cafe" and ui.music.lead==1.0)
+	assert(ui.music.track=="cafe")
+	check_mix(.27)
 	var stem = ui.music.layers[0].stream
 	assert(stem.loop and absf(stem.get_length()-160.0)<0.02)
 	ui.start("9-5/40")
@@ -160,7 +167,11 @@ func media() -> void:
 	assert(ui.target_label.text==ui.target_text())
 	ui.toggle_focus()
 	ui.music._process(2.0)
-	assert(ui.music.in_round and ui.music.lead<0.2 and ui.music.layers[0].stream==stem)
+	assert(ui.music.layers[0].stream==stem)
+	check_mix(.27)
+	ui.hint()
+	check_mix(.27)
+	ui.play()
 	ui.pause_game()
 	ui.music._process(1.0)
 	assert(ui.music.layers[0].stream_paused)
@@ -170,7 +181,20 @@ func media() -> void:
 	assert(ui.music.layers[0].stream_paused)
 	ui.play()
 	ui.music._process(1.0)
-	assert(not ui.music.layers[0].stream_paused)
+	check_mix(.27)
+	ui.data.music_volume = 1.0
+	for theme in preload("res://themes/collection.gd").IDS:
+		ui.skins.id = theme
+		ui.music.scene("home")
+		check_mix(1.0)
+		var song = ui.music.layers[0].stream
+		ui.music.dim = 3.0
+		for scene in ["play","notes","combinations","hint","report"]:
+			ui.music.scene(scene)
+			check_mix(1.0)
+			assert(ui.music.layers[0].stream==song)
+	ui.skins.id = "cafe"
+	ui.data.music_volume = .27
 	ui.home()
 	ui.settings()
 	ui.data.sound_volume = 0

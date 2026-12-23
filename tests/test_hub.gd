@@ -13,6 +13,7 @@ func run() -> void:
 	ui.data.lang = "zh"
 	ui.data.sound = false
 	ui.data.music = false
+	ui.data.ambience = false
 	ui.data.intro = true
 	root.add_child(ui)
 	await process_frame
@@ -37,10 +38,51 @@ func run() -> void:
 		assert(ui.data.honors_layout==i)
 		hub.select_tab(i)
 		await process_frame
+	await check_titles_and_edges()
 	ui.guide()
+	await process_frame
+	ui.queue_free()
+	await process_frame
 	await process_frame
 	print("PASS hub")
 	quit()
+
+func check_titles_and_edges() -> void:
+	var id := "daily_7"
+	hub.wear(id)
+	assert(hub.p.title==id)
+	var title: String = ui.growth.title()
+	for layout in 3:
+		hub.select_section(layout)
+		await process_frame
+		var area: ScrollContainer = ui.panel.find_children("*","ScrollContainer",false,false)[0]
+		assert(area.clip_contents and area.position.y>=110 and area.get_rect().end.y<=ui.panel_height()-36)
+		assert(area.find_children("*","Label",true,false).any(func(l): return title in l.text))
+		area.scroll_vertical = 180
+		await process_frame
+		assert(area.scroll_vertical>0)
+	for theme in ui.Kit.IDS:
+		ui.skins.owned[theme] = true
+		assert(ui.skins.apply(theme))
+		ui.home()
+		var plate: Button = ui.panel.get_node("GrowthPlate")
+		assert(plate.position.y>=104 and ui.panel.get_rect().size.x>=plate.get_rect().end.x)
+		var label: Label = plate.get_node("EquippedTitle")
+		var badge: Control = plate.get_node("EquippedMedal")
+		assert(label.text==title and badge.get_rect().end.x<label.position.x)
+		assert(badge.position.x>0 and label.get_rect().end.x<=plate.size.x)
+		plate.pressed.emit()
+		assert(ui.page=="hub")
+	ui.hub.open_daily()
+	assert(hub.journal.art.position.y>=184)
+	ui.open_themes()
+	ui.gallery.show_backgrounds()
+	for b in ui.panel.find_children("*","Button",false,false):
+		if b.text in [L.t("主题馆"),L.say("我的背景","Backdrops")]: assert(b.position.y>=112)
+	hub.wear(id)
+	assert(hub.p.title=="")
+	ui.home()
+	assert(not ui.panel.has_node("GrowthPlate"))
 
 func list_interactions() -> void:
 	for show in [hub.profile,hub.achievements,hub.levels]:

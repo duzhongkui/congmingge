@@ -20,6 +20,7 @@ var timer: String
 var done: bool
 var wallpaper: String
 var moving: bool
+var equipped := false
 
 func _init(host) -> void:
 	h = host
@@ -43,12 +44,15 @@ func prepare(sample, key: String, resume: bool, update: bool) -> void:
 
 func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 	prepare(sample,key,resume,update)
+	var worn: String = h.growth.p.title
+	equipped = h.page=="home" and h.growth.p.earned.has(worn) and h.growth.by_id.has(worn)
 	match c.id:
 		"orbit": orbit()
 		"cafe": cafe()
 		"handheld": handheld()
 		"south": preload("res://themes/river_home.gd").new(self).build()
 		_: landscape()
+	if equipped: growth_plate(h.growth.by_id[worn])
 	header(White if c.dark else c.ink)
 
 func panorama(depth: int,opacity: float,top:=0) -> void:
@@ -95,6 +99,64 @@ func header(ink: Color) -> void:
 		if i==0: b.name = "ThemePalette"
 		b.accessibility_name = L.t(["主题馆","成就中心","游戏设置"][i])
 		paint(b,ink)
+
+# Keep the navigation row independent of the currently equipped title.
+func growth_plate(achievement: Dictionary) -> void:
+	var y := 110 if c.id=="handheld" else 105
+	if c.id in ["cafe","handheld","orbit"]: y += extra/12
+	if c.id=="south": y += int(extra*0.18)
+	var plate: Button = h.flat("",380,y,304,88,h.hub.levels)
+	plate.name = "GrowthPlate"
+	var radius: int = {"cafe":32,"north":18,"south":10,"handheld":12,"orbit":40,"arcana":16,"abyss":38}[c.id]
+	var fill: Color = c.card.lerp(c.peer,0.46)
+	var edge: Color = c.key
+	match c.id:
+		"cafe":
+			fill = c.peer.lerp(c.card,0.22)
+			edge = c.pop
+		"handheld":
+			fill = c.peer if c.night else Color("dcedb0")
+		"north": edge = c.pop
+		"south","arcana": edge = Color("c99855")
+		"orbit": edge = c.digit
+	paint(plate,c.ink,fill,radius,Color(edge,0.32 if c.dark else 0.23))
+	var title: String = h.growth.title()
+	var xp := "Lv.%d    %d EXP" % [h.growth.level,h.growth.p.xp]
+	plate.accessibility_name = title+" · "+xp+" · "+L.t("等级奖励")
+	var badge: Control = h.hub.medal(achievement,13,11,66)
+	badge.name = "EquippedMedal"
+	badge.reparent(plate,false)
+	var name_label := caption(title,89,6,184,37,26,c.ink,HORIZONTAL_ALIGNMENT_LEFT)
+	name_label.name = "EquippedTitle"
+	h.victory.fit(name_label)
+	name_label.reparent(plate,false)
+	var level := caption(xp,90,40,185,28,20,c.key,HORIZONTAL_ALIGNMENT_LEFT)
+	h.victory.fit(level)
+	level.reparent(plate,false)
+	var ratio: float = 1.0 if h.growth.level>=100 else float(h.growth.progress)/(50+20*h.growth.level)
+	var track = h.sheet(90,71,177,5,3,0,Color(c.key,0.16))
+	track.reparent(plate,false)
+	if ratio>0:
+		var bar = h.sheet(90,71,clampf(roundf(177*ratio),5,177),5,3,0,c.key)
+		bar.reparent(plate,false)
+	var arrow := caption("›",271,20,24,44,29,Color(c.key,0.8))
+	arrow.reparent(plate,false)
+	var fresh: bool = h.hub.pending_title==h.growth.p.title
+	h.hub.pending_title = ""
+	if not moving: return
+	if fresh:
+		badge.pivot_offset = badge.size*0.5
+		var bounce := badge.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		bounce.tween_property(badge,"scale",Vector2.ONE,0.41).from(Vector2.ONE*(1.0-0.44*h.data.effects_strength))
+	if achievement.rarity>=2:
+		var light = h.picture("icons/star.svg",0,0,17,17)
+		light.reparent(plate,false)
+		light.modulate = Color("fff7c5",0.0)
+		var shine = light.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		shine.tween_interval(6.0)
+		shine.tween_property(light,"position",Vector2(57,14),0.78).from(Vector2(19,49))
+		shine.parallel().tween_property(light,"modulate:a",0.86*h.data.effects_strength,0.32)
+		shine.parallel().tween_property(light,"modulate:a",0.0,0.46).set_delay(0.32)
 
 func brand(x: int,y: int,w: int,light:=false,tint:=Color.TRANSPARENT) -> void:
 	if L.english:
@@ -153,7 +215,8 @@ func orbit() -> void:
 	if wallpaper:
 		panorama(504,0.89,89+extra/4)
 		h.sheet(0,0,720,height,0,0,Color("0e1231",0.18))
-	brand(169,111+extra/8,382,true)
+	if equipped: brand(47,113+extra/12,283,true)
+	else: brand(169,111+extra/8,382,true)
 	var cy := 515+extra/2
 	var dy := 191+extra/5
 	var sky := Motion.new()
@@ -213,7 +276,7 @@ func orbit() -> void:
 	paint(reveal,White,Color("17193e",0.72),35,Color(Ice,0.52))
 	var y := height-440-extra/8
 	caption(grade+"  ·  "+grid+("   "+timer if timer else ""),44,y,632,76,42,White)
-	caption("Lv.%d    ·    " % h.growth.level+h.hub.next_reward(),34,y+78,652,54,25,Yellow)
+	caption(("" if equipped else "Lv.%d    ·    " % h.growth.level)+h.hub.next_reward(),34,y+78,652,54,25,Yellow)
 	var row := height-273
 	shuffle(44,row+12,191,Ice,Color("31365e"))
 	start_button(253,row,423,104,Yellow,Navy,52)
@@ -245,8 +308,9 @@ func cafe() -> void:
 	paint(cat,brown)
 	cat.get_theme_stylebox("pressed").bg_color = Color.TRANSPARENT
 	brand(44,116+extra/12,285,false,pine)
-	var reward = h.flat("Lv.%d    %d EXP" % [h.growth.level,h.growth.p.xp],429,120+extra/12,254,66,h.hub.levels,"",24)
-	paint(reward,pine,c.peer,33)
+	if not equipped:
+		var reward = h.flat("Lv.%d    %d EXP" % [h.growth.level,h.growth.p.xp],429,120+extra/12,254,66,h.hub.levels,"",24)
+		paint(reward,pine,c.peer,33)
 	var y := 578+extra/3
 	daily_note(y)
 
@@ -380,8 +444,8 @@ func handheld() -> void:
 	h.backdrop.home_scene("arcade_shell",height,Color("f4a531"))
 	var name_y := 116+extra/12
 	var panel_text: Color = c.ink if c.night else InkBlue
-	brand(218,name_y,284,false,panel_text)
-	for side in [-1,1]:
+	brand(45 if equipped else 218,name_y,284,false,panel_text)
+	for side in [] if equipped else [-1,1]:
 		for i in 3:
 			var stripe = h.sheet(360+side*(188+i*23),name_y+20,15,43,4,0,[Color("ef5740"),Color("f7f3d6"),Color("23796e")][i])
 			stripe.rotation = 0.35
@@ -493,8 +557,9 @@ func landscape() -> void:
 	var w := 242
 	h.sheet(34,104,294,98,29,5,c.card)
 	brand(60,116,w,c.dark,c.ink)
-	var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],409,111,269,75,h.hub.levels,"",24)
-	paint(xp,c.ink,c.card,34)
+	if not equipped:
+		var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],409,111,269,75,h.hub.levels,"",24)
+		paint(xp,c.ink,c.card,34)
 	var row := y+stage
 	var symbols := {"arcana":["密信","Letter"],"abyss":["宝箱","Chest"],"north":["足迹","Trail"]}
 	h.sheet(28,row+12,664,98,26,6,c.card)

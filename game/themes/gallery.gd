@@ -53,10 +53,10 @@ func collection_tabs(backgrounds: bool) -> void:
 		var selected := backgrounds==(i==1)
 		var x := 37+326*i
 		var title := L.t("主题馆") if i==0 else L.say("我的背景","Backdrops")
-		var b = h.btn(title,x,93,319,show_list if i==0 else show_backgrounds,65,selected,26)
+		var b = h.btn(title,x,116,319,show_list if i==0 else show_backgrounds,65,selected,26)
 		if selected: b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if not (h.growth.p.new_themes if i==0 else h.growth.p.new_backdrops).is_empty():
-			h.sheet(x+284,108,14,14,7,0,Color("ffb738"))
+			h.sheet(x+284,131,14,14,7,0,Color("ffb738"))
 
 func reward(k: String, back_to: Callable) -> void:
 	ret = back_to
@@ -88,10 +88,10 @@ func show_list() -> void:
 	samples.clear()
 	h.heading(L.say("我的装扮","My collection"),back)
 	collection_tabs(false)
-	tabs(["全部","已解锁","未解锁"],165,tab,filter_by)
+	tabs(["全部","已解锁","未解锁"],188,tab,filter_by)
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(20,250)
-	sc.size = Vector2(683,h.panel_height()-271)
+	sc.position = Vector2(20,273)
+	sc.size = Vector2(683,h.panel_height()-294)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.scroll_deadzone = 10

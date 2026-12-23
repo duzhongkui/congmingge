@@ -12,6 +12,10 @@ const CASES := {
 	"arrival/batch":["同时解锁","Multiple"],"arrival/still":["关闭动效","No motion"],
 	"arrival/near":["临近解锁","Almost there"],"arrival/first":["首胜结算","First win"],
 	"notes/protect":["笔记保护测试","Note protection"],
+	"move/last_gap":["优先 E4","E4 first"],"move/legend":["先补 D1","Fill D1 notes"],"move/marks":["数字标点","Punctuation"],"move/cage":["组合清理","Cage cleanup"],
+	"move/pair":["数对批删","Pair"],"move/partial":["已删一部分","Partial pair"],
+	"move/single":["只剩一数","Single"],"move/complete":["补全候选","Missing notes"],
+	"move/bad":["候选纠错","Bad notes"],"move/values":["错填纠正","Wrong entries"],
 	"notes/sum":["空盘求和","Empty grid"],"notes/hand":["手写笔记","Handwritten"],
 	"notes/pair":["隐性数对","Hidden pair"],"notes/cross":["跨区域","Cross-cage"],
 	"song/whisper":["试听《枕水轻吟》","Canal Lullaby"],
@@ -195,6 +199,10 @@ func counts(prefix: String) -> void:
 	controls(COUNTS.map(func(n): return str(n)),COUNTS.map(func(n): return h.dev.run.bind(prefix+"/"+str(n))))
 
 func board() -> void:
+	label(L.say("单步提示 · 进入后点提示","Single moves · tap Hint in play"),60,24)
+	cases(["move/pair","move/partial","move/single"])
+	cases(["move/complete","move/bad","move/values"])
+	cases(["move/legend","move/marks","move/cage","move/last_gap"])
 	cases(["compare","dense","notes/protect"],0)
 	for id in ["4-0/0","6-4/63","9-5/40"]:
 		var side: String = id[0]+"×"+id[0]
@@ -235,7 +243,7 @@ func scores() -> void:
 	cases(["last","replay","daily_last"],0)
 	cases(["level","badge","unlock"])
 	cases(["journeys","rewards"])
-	label(L.say("零失误和独立解题各得一星，错填后撤销仍计错。\n自动笔记、区域组合和前两级提示\n只影响无辅助资格。","No errors and independent play each add 1 star. Notes, combinations and early hints only affect aid-free eligibility. Undo keeps the error."),142,23)
+	label(L.say("零失误和独立解题各得一星，错填后撤销仍计错。\n自动笔记、区域组合和观察方向\n只影响无辅助资格。","No errors and independent play each add 1 star. Auto notes, combinations and initial clues only affect aid-free eligibility. Undo keeps the error."),142,23)
 	label(L.say("仅预览 · 不验证实际发奖","Preview only · no awards"))
 	cases(["result/1","result/2","result/3"])
 	cases(["result/first","result/independent","result/daily"])

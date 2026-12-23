@@ -177,7 +177,7 @@ func steps() -> void:
 	h.btn(L.say("取消","Cancel"),56,top+927,608,collapse,80,true,26).reparent(popup,false)
 
 func show_step(index: int) -> void:
-	h.hint()
+	h.coach.begin(true)
 	if h.page=="hint" and index<h.proof.size(): h.show_hint(3,index)
 
 func temporarily_hide() -> void:

@@ -124,9 +124,11 @@ func show_day(date: String) -> void:
 	var total: int = g.month_size(month)
 	var monday: int = (Time.get_datetime_dict_from_datetime_string(first,true).weekday+6)%7
 	var rows: int = (total+monday+6)/7
-	var depth := clampi((h.panel_height()-(862 if south else 755))/rows,69,107)
+	var nav_y := 108
+	var art_y := nav_y+80
+	var depth := clampi((h.panel_height()-(886 if south else 779))/rows,69,107)
 	var grid_top: int = h.panel_height()-309-rows*depth
-	var art_height := grid_top-288
+	var art_height := grid_top-124-art_y
 	var prior: String = g.shift(first,-1).left(7)
 	var later: String = g.shift(first,total).left(7)
 	calendar_panel = h.panel
@@ -134,17 +136,17 @@ func show_day(date: String) -> void:
 	var history: bool = month<g.today.left(7)
 	h.flat("每日任务",524,6,165,75,open_tasks,"",24)
 	if history: h.flat(L.say("今天","Today"),96 if compact else 162,6,96,75,open,"",23).add_theme_color_override("font_color",h.colors.key)
-	if month>"1970-01": arrow(36,90,false,open.bind(prior),"上月")
+	if month>"1970-01": arrow(36,nav_y,false,open.bind(prior),"上月")
 	var title := month if L.english else "%s年%d月" % [month.left(4),int(month.right(2))]
-	h.flat(title,156,90,408,72,choose.bind(int(month.left(4))),"down",30,25)
-	if history: arrow(572,90,true,open.bind(later),"下月")
-	art = h.hub.month_art(month,36,164,648,art_height)
+	h.flat(title,156,nav_y,408,72,choose.bind(int(month.left(4))),"down",30,25)
+	if history: arrow(572,nav_y,true,open.bind(later),"下月")
+	art = h.hub.month_art(month,36,art_y,648,art_height)
 	if south: art.bind_scroll()
-	h.flat("",36,164,648,art_height,open_selected).accessibility_name = Art.title(month,h.colors.id)
+	h.flat("",36,art_y,648,art_height,open_selected).accessibility_name = Art.title(month,h.colors.id)
 	var count: int = p.months.get(month,0)
-	h.flat(L.say("我的背景","Backdrops"),524,grid_top-124,166,72,open_scenes,"",23).add_theme_color_override("font_color",h.colors.key)
+	h.sheet(530,grid_top-114,150,52,26,0,h.colors.peer)
+	h.flat(L.say("我的背景","Backdrops"),524,grid_top-120,162,64,open_scenes,"",23).add_theme_color_override("font_color",h.colors.key)
 	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"" if south else "trophy",23 if south else 22)
-	h.sheet(521,grid_top-103,2,30,1,0,h.colors.edge)
 	h.sheet(33,grid_top-51,654,rows*depth+54,21,0,h.colors.card)
 	if south:
 		h.sheet(44,grid_top-50,632,49,3,0,h.colors.peer)
@@ -179,7 +181,7 @@ func show_day(date: String) -> void:
 		if h.data.games.has(h.daily_id(d)):
 			h.sheet(x+29,y+depth-(9 if south else 14),30,5,2,0,h.colors.key)
 	if count==total and not south:
-		h.hub.seal(int(month.left(4)),int(month.right(2)),42,169,86)
+		h.hub.seal(int(month.left(4)),int(month.right(2)),42,art_y+5,86)
 	pick(date)
 
 func summary(month: String) -> String:
@@ -243,7 +245,7 @@ func detail(date: String,top: int) -> void:
 	if g.rollback and not done: status = L.t("日期回退，日期奖励已暂停")
 	h.label(status,top+59,91,25,207,451).add_theme_color_override("font_color",h.colors.key)
 	var call := action(date)+"   ·   "+date
-	h.btn(call,38,top+178,644,h.start.bind(id),86,true,29).disabled = date>g.today
+	h.btn(call,38,top+170,644,h.start.bind(id),84,true,29).disabled = date>g.today
 
 func sheet(date: String) -> void:
 	g.roll(h.today())

@@ -6,6 +6,7 @@ const NAMES := {
 	"line_single":"行列排除","cage_single":"区域唯一候选","single":"唯一候选","hidden_single":"唯一位置",
 	"propagation":"区域传播","naked_2":"裸数对","hidden_2":"隐性数对","naked_3":"裸三数组","hidden_3":"隐性三数组",
 	"lock":"区域锁定","parity":"奇偶性","sum":"行列总和","joint":"跨区域推理","contradiction":"假设反证",
+	"clean_notes":"清理冲突候选","complete_notes":"补全候选数","review_notes":"恢复必要候选","stalled":"暂未找到新一步",
 	"correct":"检查错格","lookup":"查看答案","unknown":"暂未证明"
 }
 
@@ -43,6 +44,12 @@ static func direction(m,s: Dictionary) -> String:
 	var at := cell(m,s.target)
 	var line := Rules.axis_name(m.n,axis(m,s))
 	match s.technique:
+		"complete_notes":
+			return L.say("先检查 %s 的笔记。对照行、列和运算区，把空格里漏写的候选数补齐，再比较每个数字能放在哪里。","Check the notes at %s. Use the row, column and cage to complete missing notes before comparing possible positions.") % at
+		"clean_notes":
+			return L.say("看看 %s 所在的 %s 区域。逐个试试候选数，哪些会与行列重复，或让区域算不出目标？","Check the %s cell’s %s cage. Which notes would repeat a digit or make the target impossible?") % [at,m.group[s.target][0]]
+		"review_notes":
+			return L.say("回看 %s 所在区域划掉的组合和笔记。留下的数字还能满足行列和区域条件吗？","Revisit crossed-out combinations and notes in the cage containing %s. Can the remaining digits satisfy every constraint?") % at
 		"correct": return L.say("先检查已经填过的数字。同行、同列有没有重复？每个框的算式还能成立吗？","Check the filled digits for repeats in each line. Can each cage still reach its total?")
 		"lookup": return L.say("先试试空格最少的一行。继续查看结论会直接给出题库答案。","Try the row with the fewest gaps. The conclusion will reveal an answer from the puzzle key.")
 		"joint":
@@ -60,7 +67,7 @@ static func direction(m,s: Dictionary) -> String:
 		"sum": return L.say("算算%s的总和。哪些加法框完整地落在里面？","Find the total of %s. Which addition cages fit entirely inside it?") % line
 		"hidden_2","hidden_3","hidden_single": return L.say("在%s里，试着逐个数一数，每个数字还有几个位置能放？","In %s, count how many places each missing digit has left.") % line
 		"naked_2","naked_3": return L.say("看看 %s 的候选数。合起来一共有几种不同的数字？","Look at the candidates in %s. How many distinct digits are there?") % cells(m,s.source_cells)
-		"single": return L.say("再看 %s，刚才划掉候选后，还剩几个选择？","Revisit %s. After the earlier exclusions, how many choices remain?") % at
+		"single": return L.say("数一数 %s 里还剩几个候选数。","How many candidates remain at %s?") % at
 		"contradiction","unknown":
 			if s.has("query"):
 				return L.say("先假设 %s 填 %d。顺着框里的算式往下推，看看会不会有数字重复，或者有格子无数可填。","Try %s = %d. Follow the cage clues and watch for a repeat or a cell with no choices left.") % [at,s.query]
@@ -447,11 +454,10 @@ static func brief(m,s: Dictionary) -> String:
 	return frames(m,s)[0].text
 
 # Only line and cage constraints are available to this query. No solution lookup.
-static func candidate(m,i: int,d: int) -> Dictionary:
+static func candidate(m,i: int,d: int,linked:=true) -> Dictionary:
 	var v: Array = m.state["values"]
-	var solver := Rules.new(m.n,m.cages)
-	var domain := []
-	for value in v: domain.append(1<<value if value else solver.full)
+	var solver := preload("res://hints/next_move.gd").new(m,linked)
+	var domain := solver.verified_masks().duplicate()
 	domain[i] = 1<<d
 	solver.budget = 240
 	solver.teaching = true

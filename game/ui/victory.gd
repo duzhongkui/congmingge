@@ -248,7 +248,7 @@ func create(k: String,m,animated: bool) -> void:
 	time = 0
 	if animated:
 		frame(0.0,false)
-		if not sample: h.music.dim = DURATION/speed
+		if sound_once and h.data.sound and not sample: h.music.dim = DURATION/speed
 		transition = h.panel.create_tween().set_speed_scale(speed)
 		transition.tween_method(frame,0.0,DURATION,DURATION)
 	else:

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const L = preload("res://locale.gd")
+const MoveText = preload("res://hints/move_text.gd")
 const Lesson = preload("res://hints/lesson.gd")
 var h
 var pages := []
@@ -9,24 +10,20 @@ var stage := 0
 var reviewing := false
 var report := ""
 var rating_status: Label
-var inquiry := 0
 var detailed := false
 var revealed := false
-var counted := false
 
 func _init(host) -> void:
 	h = host
 
-func begin(d:=0) -> void:
+func begin(lesson:=false) -> void:
 	reviewing = false
-	if h.page!="hint" or not d: counted = false
-	inquiry = d
 	detailed = false
 	revealed = false
 	var m = h.model
 	var previous: int = m.state.hints
 	var index := 0
-	var direct: bool = h.lab.active and h.lab.targeted and not d
+	var direct: bool = h.lab.active and h.lab.targeted
 	if direct:
 		index = h.lab.specified()
 		if index<0:
@@ -34,43 +31,52 @@ func begin(d:=0) -> void:
 			h.lab.menu()
 			h.label("当前盘面无法复现，请重置题目。",204,51,24)
 			return
-	elif d:
-		h.proof = [Lesson.candidate(m,m.selected,d)]
-	else:
+	elif lesson or h.lab.active:
 		h.proof = m.explain(true)
+	else:
+		var move: Dictionary = m.next_hint(h.data.link_notes)
+		h.proof = [move] if move else []
 	# Count a hint once, only after useful content has been obtained.
 	m.state.hints = previous
 	if h.proof.is_empty(): return
-	if not counted and h.proof[0].technique!="unknown":
-		counted = true
+	if h.proof[0].technique not in ["unknown","stalled"]:
 		m.state.hints += 1
 		h.growth.assist(m.state,"观察提示")
 		h.persist()
-	show_level(3 if direct else (2 if d else 1),index)
-
-func inspect_note() -> void:
-	if h.page!="hint": counted = false
-	var m = h.model
-	var digits := []
-	for d in range(1,m.n+1):
-		if m.visible_notes(m.selected,h.data.link_notes) & (1<<d): digits.append(d)
-	if digits.is_empty(): return
-	var y: int = h.bottom_card(h.game_header("hint"),"询问候选数","notes",h.play)
-	h.board.mode = 2
-	h.label("选择笔记中的数字，尝试证明能否排除。",y+105,74,26)
-	var w := 610/digits.size()
-	for j in digits.size():
-		h.btn(str(digits[j]),56+j*w,y+205,w-6,begin.bind(digits[j]),91,true,34)
+	show_level(3 if direct else 1,index)
 
 func remember(s: Dictionary) -> void:
 	if reviewing or h.lab.active or s.technique=="unknown": return
 	var state: Dictionary = h.model.state
 	state.review = {"values":state["values"].duplicate(),"step":s,"index":h.proof_index,
-		"lang":L.english,"query":inquiry}
+		"lang":L.english,"query":0}
+	if s.get("live",false):
+		var notes := []
+		for i in state["values"].size(): notes.append(h.model.visible_notes(i,h.data.link_notes))
+		state.review.notes = notes
 
 func account(s: Dictionary) -> void:
-	if reviewing or s.technique=="unknown": return
+	if reviewing or s.technique in ["unknown","stalled"]: return
 	var state: Dictionary = h.model.state
+	if s.get("live",false):
+		if stage<3 or detailed: return
+		detailed = true
+		h.growth.assist(state,"检查答案" if s.technique=="correct" else "推理提示")
+		state.depth = maxi(3,state.get("depth",0))
+		h.growth.event("hint",state)
+		h.growth.observe(s.technique,state)
+		if s.result:
+			h.growth.event("reveal",state)
+			if h.data.clean or h.data.clean_cage:
+				var cleanup: Dictionary = h.model.cleanup_after(s.target,s.result,h.data.clean,h.data.clean_cage)
+				for group in cleanup.values():
+					for i in group.keys():
+						group[i] &= h.model.visible_notes(i,h.data.link_notes)
+						if not group[i]: group.erase(i)
+				if cleanup.lines or cleanup.regions: s.cleanup = cleanup
+		remember(s)
+		h.persist()
+		return
 	state.depth = maxi(stage,state.get("depth",0))
 	if stage>=3:
 		if not detailed:
@@ -89,9 +95,14 @@ func show_level(level: int,index:=0) -> void:
 	stage = level
 	frame_index = -1
 	h.proof_index = index
-	h.locked = 0
 	var s: Dictionary = h.proof[index]
 	account(s)
+	if s.get("live",false) and level!=3:
+		if level<3 and s.technique!="stalled":
+			observation(s)
+		else:
+			move_card(s)
+		return
 	if level==3:
 		pages.clear()
 		render(0)
@@ -100,7 +111,6 @@ func show_level(level: int,index:=0) -> void:
 	var secret: bool = s.technique in ["correct","lookup"]
 	var title := L.say("给点思路","A starting point") if first else L.t("查看结论")
 	if not first or not secret: title += " · "+L.t(Lesson.NAMES[s.technique])
-	if inquiry and first: title = L.t("这个 %d 能排除吗？") % inquiry
 	var y := card(title,0 if first else 2)
 	var m = h.board.model
 	var bottom: int = h.panel_height()-119
@@ -108,9 +118,6 @@ func show_level(level: int,index:=0) -> void:
 	if first:
 		if not secret: h.board.focus_step = {"source_cells":s.source_cells,"target":-1}
 		var body := Lesson.direction(m,s)
-		if not inquiry and m.visible_notes(m.selected,h.data.link_notes):
-			end -= 61
-			h.flat("询问候选数",155,end,410,58,inspect_note,"notes",24)
 		if h.growth.star_reasons(m.state).is_empty() and not h.lab.active and s.technique!="unknown":
 			var warning := L.say("看思路不扣星，继续讲解会影响独立解题星。","This clue is free. A walkthrough costs the independence star.")
 			if s.technique=="correct": warning = L.say("定位错格会影响独立解题星。","Locating an error costs the independence star.")
@@ -132,6 +139,56 @@ func show_level(level: int,index:=0) -> void:
 	else:
 		h.btn("自动填入" if s.result else "擦除错格",330,bottom,336,h.apply_hint,84,true)
 
+func observation(s: Dictionary) -> void:
+	var m = h.model
+	var y: int = h.bottom_card(h.game_header("hint"),L.say("观察方向","Where to look"),"bulb",close)
+	# Only pass the area to inspect. No projected notes, digits or error marks.
+	var sources: Array = s.source_cells
+	if s.technique=="correct": sources = []
+	elif s.technique in ["review_notes","clean_notes"]: sources = m.group[s.target][1]
+	h.board.focus_step = {"source_cells":sources,"target":-1}
+	var bottom: int = h.panel_height()-119
+	var end := bottom-12
+	if h.growth.star_reasons(m.state).is_empty():
+		end -= 54
+		var warning := L.say("观察不扣星，查看解法会失去本局独立解题星。","Viewing the solution costs the independent star.")
+		h.label(warning,end,54,21,48,624).add_theme_color_override("font_color",h.colors.error)
+	h.reading(Lesson.direction(m,s),y+89,end-y-89)
+	h.btn(L.say("自己试试","Try it myself"),49,bottom,283,close,84,true,26)
+	h.btn(L.say("查看解法","Show solution"),345,bottom,326,show_level.bind(4),84,false,26)
+
+func move_card(s: Dictionary) -> void:
+	var m = h.model
+	var y: int = h.bottom_card(h.game_header("hint"),Lesson.NAMES[s.technique],"bulb",close)
+	h.board.mode = 2
+	h.board.focus_step = MoveText.marks(s)
+	h.board.show_removals = not h.board.focus_step.cut.is_empty()
+	var bottom: int = h.panel_height()-119
+	var end := bottom-8
+	var stalled: bool = s.technique=="stalled"
+	if s.technique not in ["correct","single","clean_notes","review_notes","line_single","stalled"]:
+		end -= 63
+		h.flat(L.say("查看详细推理","Explain this move"),167,end,385,58,why,"list",23,26)
+	h.reading(MoveText.describe(m,s),y+89,end-y-89)
+	if stalled:
+		h.btn("返回",49,bottom,622,close,84,true)
+		return
+	h.btn(L.say("自己操作","Do it myself"),49,bottom,232,close,84,false,26)
+	h.btn(MoveText.action(s),298,bottom,373,h.apply_hint,84,true,27)
+
+func apply_changes(s: Dictionary) -> void:
+	var model = h.model
+	var prev := {}
+	for i in model.n*model.n: prev[i] = model.visible_notes(i,h.data.link_notes)
+	model.apply_changes(s,h.data.link_notes)
+	if s.technique in ["complete_notes","review_notes"]: model.state.pencil_used = true
+	close()
+	h.changed()
+	if h.page=="play":
+		h.board.animate_notes(prev,h.growth.p.effects and h.data.effects_strength>0)
+		h.refresh(L.say("已完成这一步，可撤销。","Move applied. You can undo it."))
+		if h.data.sound: h.sound_note.play()
+
 func card(title: String,phase: int) -> int:
 	var y: int = h.bottom_card(h.game_header("hint"),title,"bulb",close)
 	h.board.mode = 2
@@ -152,16 +209,17 @@ func render(index: int) -> void:
 		if reviewing:
 			m = h.preview_model(h.key)
 			m.state["values"] = h.model.state.review["values"].duplicate()
-		pages = Lesson.frames(m,s)
+		pages = MoveText.frames(m,s) if s.get("live",false) else Lesson.frames(m,s)
 	frame_index = clampi(index,0,pages.size()-1)
 	var f: Dictionary = pages[frame_index]
 	if pages.size()>1: title += "  %d/%d" % [frame_index+1,pages.size()]
-	var y := card(title,1)
+	var more := frame_index+1<pages.size()
+	var y := card(title,1 if more else 2)
 	h.board.focus_step = f.focus
 	h.board.show_removals = f.focus.get("remove",false)
 	var bottom: int = h.panel_height()-119
 	var end := bottom-11
-	if OS.is_debug_build() and not reviewing:
+	if OS.is_debug_build() and h.lab.active and not reviewing:
 		h.flat("",528,y+6,70,66,feedback,"list",22,28).accessibility_name = L.t("这一步没看懂")
 	if not reviewing and h.proof.size()>1:
 		end -= 61
@@ -177,11 +235,20 @@ func render(index: int) -> void:
 			var b = h.btn(["1 × 6","2 × 3","2 × 4"][i],50+i*209,end,195,answer_quiz.bind(i),57,false,23)
 			b.set_meta("quiz",i)
 	h.reading(f.text,y+98,end-y-98)
-	var more := frame_index+1<pages.size()
 	if reviewing and not more:
 		h.btn("回到结算",48,bottom,180,close,84,false,24)
 		h.btn("上一步",240,bottom,200,render.bind(frame_index-1),84,false,24).disabled = frame_index==0
 		h.btn("同类练习",450,bottom,220,practice,84,true,25).disabled = s.technique in ["correct","lookup","unknown"] or practice_pool().is_empty()
+		return
+	if s.get("live",false) and not reviewing:
+		if frame_index: h.btn("上一步",48,bottom,180,render.bind(frame_index-1),84,false,25)
+		else: h.btn(L.say("自己操作","Close"),48,bottom,180,close,84,false,24)
+		if more:
+			h.btn(L.say("返回本步","Back to move"),240,bottom,200,show_level.bind(4),84,false,24)
+			h.btn(L.say("继续讲解","Continue"),450,bottom,220,render.bind(frame_index+1),84,true,24)
+		else:
+			if frame_index: h.btn(L.say("自己操作","Close"),240,bottom,174,close,84,false,23)
+			h.btn(MoveText.action(s),426 if frame_index else 240,bottom,244 if frame_index else 430,h.apply_hint,84,true,24)
 		return
 	if frame_index:
 		h.btn("上一步",48,bottom,180,render.bind(frame_index-1),84,false,25)
@@ -226,14 +293,14 @@ func close() -> void:
 func review() -> void:
 	reviewing = true
 	var record: Dictionary = h.model.state.review
-	inquiry = record.query
 	h.proof = [record.step]
-	if L.english!=record.lang:
+	if L.english!=record.lang and not record.step.get("live",false):
 		var replay = h.preview_model(h.key)
 		replay.state["values"] = record["values"].duplicate()
-		if inquiry:
+		# Rebuild single-candidate reviews from older saves in the new language.
+		if record.query:
 			replay.state.notes[record.step.target] = record.step.context.get(record.step.target,0)
-			h.proof = [Lesson.candidate(replay,record.step.target,inquiry)]
+			h.proof = [Lesson.candidate(replay,record.step.target,record.query)]
 		else:
 			var localized = replay.explain(true)
 			if record.index<localized.size() and localized[record.index].technique==record.step.technique and localized[record.index].target==record.step.target:
@@ -267,7 +334,7 @@ func feedback() -> void:
 	h.screen("report")
 	h.heading("这一步没看懂",back_to_step)
 	h.label(h.key+"  ·  "+L.t(Lesson.NAMES[s.technique]),151)
-	h.reading(Lesson.brief(h.model,s),240,165)
+	h.reading(MoveText.describe(h.model,s) if s.get("live",false) else Lesson.brief(h.model,s),240,165)
 	rating_status = h.label("",406,66,24)
 	for i in 3: h.menu(h.lab.Ratings[i],498+i*115,rate.bind(i))
 	h.menu("复制反馈",870,copy_feedback)

@@ -214,20 +214,21 @@ func hidden_single() -> bool:
 					return true
 	return false
 
-func propagate() -> bool:
+func propagate(focus:=-1) -> bool:
 	for g in cages.size():
 		options[g] = allowed(g,masks)
 		var bits := project(g,options[g])
 		for k in bits.size():
 			var i: int = cages[g][1][k]
-			if bits[k] != masks[i]:
+			if (focus<0 or i==focus) and bits[k] != masks[i]:
 				step("propagation",2,cages[g][1],i,bits[k],L.say("再看 %s，%s 的选择也少了。","Recheck %s. The choices for %s have narrowed too.") % [cages[g][0],location(i)])
 				return true
 	return false
 
-func subset(count: int) -> bool:
+func subset(count: int,focus:=-1) -> bool:
 	for u in units.size():
 		var line: Array = units[u]
+		if focus>=0 and focus not in line: continue
 		var available := 0
 		for i in line:
 			if not values[i]: available |= masks[i]
@@ -241,17 +242,17 @@ func subset(count: int) -> bool:
 					if (masks[i] & ~bits) == 0: inside.append(i)
 			if inside.size() == count:
 				for i in intersects:
-					if i not in inside:
+					if (focus<0 or focus==i) and i not in inside:
 						step("naked_"+str(count),count,inside,i,~bits,L.t("%s高亮的 %d 格占用 %s。") % [line_name(u),count,digits[bits]],0,[],u,bits)
 						return true
 			if intersects.size() == count:
 				for i in intersects:
-					if masks[i] & ~bits:
+					if (focus<0 or focus==i) and masks[i] & ~bits:
 						step("hidden_"+str(count),count,intersects,i,bits,L.t("%s中的 %s 只能放在这 %d 格。") % [line_name(u),digits[bits],count],0,line,u,bits)
 						return true
 	return false
 
-func lock() -> bool:
+func lock(focus:=-1) -> bool:
 	for g in cages.size():
 		var cells: Array = cages[g][1]
 		if cells.size() < 2: continue
@@ -269,14 +270,15 @@ func lock() -> bool:
 					forced &= bits
 					if not forced: break
 				for i in units[u]:
-					if i not in cells and masks[i] & forced:
+					if (focus<0 or focus==i) and i not in cells and masks[i] & forced:
 						step("lock",2,cells,i,~forced,L.t("%s 区所有排列都在%s占用 %s。") % [cages[g][0],line_name(u),digits[forced]],0,[],u,forced)
 						return true
 	return false
 
-func line_math() -> bool:
+func line_math(focus:=-1) -> bool:
 	for u in units.size():
 		var line: Array = units[u]
+		if focus>=0 and focus not in line: continue
 		var left := n*(n+1)/2
 		var rest := []
 		var used := []
@@ -295,11 +297,12 @@ func line_math() -> bool:
 		for i in rest:
 			if masks[i] & odd_mask and masks[i] & ~odd_mask: mixed.append(i)
 			elif masks[i] & odd_mask: parity ^= 1
-		if mixed.size() == 1:
+		if mixed.size() == 1 and (focus<0 or focus==mixed[0]):
 			step("parity",3,line,mixed[0],odd_mask if parity else full & ~odd_mask,L.say("%s剩下的格子合计 %d。","The remaining cells in %s total %d.") % [line_name(u),left],0,[],u)
 			return true
 		if used.is_empty() or rest.size() > 3: continue
 		for i in rest:
+			if focus>=0 and i!=focus: continue
 			var keep := 0
 			for bits in subsets[rest.size()] if rest.size()>1 else [1<<left]:
 				var total := 0
@@ -315,11 +318,12 @@ func line_math() -> bool:
 				return true
 	return false
 
-func joint() -> bool:
+func joint(focus:=-1) -> bool:
 	var best := {}
 	for a in cages.size():
 		if options[a].size() < 2: continue
 		var ca: Array = cages[a][1]
+		if focus>=0 and focus not in ca: continue
 		for b in cages.size():
 			if a == b or options[b].size() < 2: continue
 			var cb: Array = cages[b][1]
@@ -342,7 +346,7 @@ func joint() -> bool:
 			if good.size() == options[a].size(): continue
 			var bits := project(a,good)
 			for k in ca.size():
-				if masks[ca[k]] & ~bits[k]:
+				if (focus<0 or focus==ca[k]) and masks[ca[k]] & ~bits[k]:
 					var effort := 0
 					if prefer_short:
 						for row in options[a]:
@@ -460,19 +464,28 @@ func smallest(domain: Array) -> int:
 		if count > 1 and (best < 0 or count < digits[domain[best]].size()): best = i
 	return best
 
-func contradiction() -> bool:
-	var i := smallest(masks)
+func contradiction(focus:=-1) -> bool:
+	var i := focus if focus>=0 else smallest(masks)
 	if i < 0: return false
+	# Split the search budget so a hard first candidate cannot starve the others.
+	var per_digit: int = budget / maxi(1,digits[masks[i]].size())
+	var best := {}
 	for d in digits[masks[i]]:
+		if focus>=0: budget = per_digit
 		if budget <= 0: break
 		var domain := masks.duplicate()
 		domain[i] = 1<<d
 		var reason := probe(domain,6)
-		if not reason.is_empty():
-			step("contradiction",4,[i],i,~(1<<d),L.say("如果 %s 填 %d，%s。","If %s is %d, %s.") % [location(i),d,reason])
-			if teaching:
-				trace.back().deductions = deductions
-				trace.back().failure = reason
-				trace.back().failure_cells = failure_cells
-			return true
-	return false
+		if reason.is_empty(): continue
+		# Prefer a short direct contradiction to one needing another case split.
+		var cost := deductions.size()+maxi(0,per_digit-budget-1)*n*n
+		if best.is_empty() or cost<best.cost:
+			best = {"d":d,"reason":reason,"deductions":deductions,"cells":failure_cells,"cost":cost}
+		if focus<0: break
+	if best.is_empty(): return false
+	var entry := step("contradiction",4,[i],i,~(1<<best.d),L.say("如果 %s 填 %d，%s。","If %s is %d, %s.") % [location(i),best.d,best.reason])
+	if teaching:
+		entry.deductions = best.deductions
+		entry.failure = best.reason
+		entry.failure_cells = best.cells
+	return true

@@ -66,7 +66,7 @@ var player := AudioStreamPlayer.new()
 var elapsed := 0.0
 var lesson_step := 0
 var onboarding := false
-var locked := 0
+var note_strip
 var digit_keys := []
 var skip_guide: Button
 var last_touch := 0
@@ -108,7 +108,8 @@ func _ready() -> void:
 	chinese.font_names = PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
 	chinese.font_weight = 500
 	sky_font.base_font = UI_FONT
-	sky_font.fallbacks = [chinese]
+	# In a Latin/digit-only text run Android may never select a CJK face.
+	sky_font.fallbacks = [preload("res://themes/fonts/punctuation.ttf"),chinese]
 	sky_font.variation_embolden = 0.35
 	for node in [player,sound_note,sound_win,music]: add_child(node)
 	music.setup(self)
@@ -129,6 +130,7 @@ func reload_profile(profile: Dictionary) -> void:
 	orbit_preview = false
 	data = DEFAULTS.duplicate(true)
 	data.merge(profile,true)
+	data.clean_cage = profile.get("clean_cage",data.clean)
 	data.erase("south_hum")
 	if not profile.has("ambience"): data.ambience = data.sound and profile.get("music",true)
 	data.merge({"lang":"zh" if OS.get_locale_language()=="zh" else "en","music":true,
@@ -144,7 +146,6 @@ func reload_profile(profile: Dictionary) -> void:
 	key = ""
 	proof = []
 	proof_index = 0
-	locked = 0
 	onboarding = false
 	lesson_step = 0
 	elapsed = 0
@@ -269,7 +270,7 @@ func screen(name_: String, sample_id: String="") -> void:
 	note_down_at = -1
 	last_cell = -1
 	digit_keys.clear()
-	held = 0
+	note_strip = null
 	if panel:
 		remove_child(panel)
 		panel.queue_free()
@@ -626,7 +627,9 @@ func swap() -> void:
 	choices[n] = fresh(n,preview_key)
 	landing("",choices[n],true)
 	if leaving_save and return_game:
-		var toast := btn("上一局已保存 · 返回上局",124,122,472,restore_game,78,true,26)
+		var plate := panel.get_node_or_null("GrowthPlate") as Button
+		var top := int(plate.get_rect().end.y)+16 if plate else 122
+		var toast := btn("上一局已保存 · 返回上局",124,top,472,restore_game,78,true,26)
 		var tween := toast.create_tween()
 		tween.tween_interval(2.6)
 		tween.tween_callback(toast.queue_free)
@@ -733,7 +736,6 @@ func start(id: String, resets:=0) -> void:
 	coach.reviewing = false
 	var resuming: bool = data.games.has(id)
 	key = id
-	locked = 0
 	last_cell = -1
 	var parts := id.split("/")
 	if parts.size()==2:
@@ -920,6 +922,7 @@ func game_header(where: String) -> int:
 	if coach.reviewing:
 		var replay = preview_model(key)
 		replay.state["values"] = model.state.review["values"].duplicate()
+		if model.state.review.has("notes"): replay.state.notes = model.state.review.notes.duplicate()
 		board.model = replay
 		clock.text = L.t("回看")
 	board.mode = data.mode
@@ -945,6 +948,7 @@ func play() -> void:
 	if data.mode == 0: growth.assist(model.state,"即时纠错")
 	var base := game_header("play")
 	var u := (panel.size.y-base)/317.0
+	board.slide_select = true
 	board.picked.connect(pick)
 	var y := base+int(33*u)
 	for i in 3:
@@ -973,15 +977,12 @@ func play() -> void:
 	var width: int = 670/model.n
 	var left: int = (720-width*model.n)/2
 	for i in model.n:
-		var key_btn := btn(str(i+1),left+7+i*width,base+int(159*u),width-14,number_release.bind(i+1),int(73*u),true,48)
-		key_btn.button_down.connect(number_down.bind(i+1))
-		key_btn.button_up.connect(number_up.bind(i+1))
-		var padlock := picture("icons/lock.svg",0,0,18,18)
-		padlock.reparent(key_btn,false)
-		padlock.position = Vector2(width-36,5)
-		padlock.modulate = colors.onkey
-		key_btn.set_meta("padlock",padlock)
+		var key_btn := btn(str(i+1),left+7+i*width,base+int(159*u),width-14,input_digit.bind(i+1),int(73*u),true,48)
 		digit_keys.append(key_btn)
+	note_strip = preload("res://ui/note_strip.gd").new(self)
+	note_strip.position = Vector2(left,digit_keys[0].position.y)
+	note_strip.size = Vector2(width*model.n,digit_keys[0].size.y)
+	panel.add_child(note_strip)
 	var footer := base+int(234*u)
 	var teaching: bool = onboarding and not lab.active
 	var room := panel_height()-footer-5
@@ -998,7 +999,7 @@ func bottom_card(base: int,title: String,glyph: String,back: Callable) -> int:
 	sheet(24,y,672,panel.size.y-y-22,28,10).name = "BottomCard"
 	if page!="hint": animate_card.call_deferred(panel)
 	picture("icons/"+glyph+".svg",57,y+27,38,38).modulate = colors.key
-	var header_width := 415 if page=="hint" and OS.is_debug_build() else 488
+	var header_width := 415 if page=="hint" and lab.active and OS.is_debug_build() else 488
 	var fs := 30
 	while fs>20 and theme.default_font.get_string_size(L.t(title),0,-1,fs).x>header_width: fs -= 1
 	var header := label(title,y+10,70,fs,108,header_width)
@@ -1097,25 +1098,6 @@ func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 			var scroll := area.get_v_scroll_bar()
 			scroll.value_changed.connect(func(value): arrow.visible = value+scroll.page<scroll.max_value-1)
 
-var held := 0
-var held_at := 0
-var long_press := false
-
-func number_down(d: int) -> void:
-	held = d
-	held_at = Time.get_ticks_msec()
-	long_press = false
-
-func number_up(d: int) -> void:
-	if held==d: held = 0
-
-func number_release(d: int) -> void:
-	if long_press: return
-	if locked:
-		locked = 0 if locked==d else d
-		refresh()
-	else: input_digit(d)
-
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo: return
 	var code: int = event.keycode
@@ -1158,7 +1140,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif code in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
 			grace_cell = -1
 			var delta: int = {KEY_UP:-model.n,KEY_DOWN:model.n,KEY_LEFT:-1,KEY_RIGHT:1}[code]
-			model.selected = posmod(model.selected+delta,model.n*model.n)
+			model.select_cell(posmod(model.selected+delta,model.n*model.n))
 			model.state.reading_done = true
 			if onboarding and not model.fixed(model.selected):
 				lesson_step = 1
@@ -1176,31 +1158,29 @@ func refresh(msg: String="") -> void:
 		b.get_meta("caption").add_theme_color_override("font_color",paint)
 		if b.disabled: b.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
 	style_button(pen,model.pencil,not model.pencil)
+	note_strip.visible = model.pencil
+	note_strip.reset()
+	paint_digits()
+	if onboarding and not lab.active:
+		board.region_visible = lesson_step>0
+		if not msg: msg = teaching_text()
+	message.text = msg
+	if msg.is_empty() and data.region: message.text = region_text()
+	if not message.text and not data.focus:
+		message.text = L.say("滑过数字可批量增删笔记，滑出键盘取消。","Swipe digits to add or remove notes. Slide off to cancel.") if model.pencil else L.say("滑动选格，双击空格切换笔记。","Slide to select. Double-tap a blank for notes.")
+	board.queue_redraw()
+	update_clock()
+
+func paint_digits() -> void:
+	var notes: int = board.draft_notes if board.draft_notes>=0 else model.visible_notes(model.selected,data.link_notes)
 	for i in digit_keys.size():
-		var active: bool = locked==i+1 if locked else not model.pencil
 		var digit: Button = digit_keys[i]
-		style_button(digit,active)
-		if locked==i+1:
-			var latch = digit.get_theme_stylebox("normal")
-			latch.set_border_width_all(5)
-			latch.border_color = colors.pop
-		digit.get_meta("padlock").visible = locked==i+1
-		if not active and model.pencil and model.visible_notes(model.selected,data.link_notes) & (2 << i):
+		style_button(digit,not model.pencil)
+		if model.pencil and notes & (2<<i):
 			var box := Kit.box(colors.peer,colors.radius,colors.key,4)
 			digit.add_theme_stylebox_override("normal",box)
 			digit.add_theme_stylebox_override("hover",box)
 			digit.add_theme_color_override("font_color",colors.key)
-	board.locked_digit = locked
-	if onboarding and not lab.active:
-		board.region_visible = lesson_step>0
-		if not msg: msg = teaching_text()
-	if locked and msg.is_empty(): msg = L.t("已锁定 %d，点格子连续填写，再点数字解锁。") % locked
-	message.text = msg
-	if msg.is_empty() and data.region: message.text = region_text()
-	if not message.text and not data.focus:
-		message.text = L.t("选中空格后可记录多个候选数") if model.pencil else L.t("每行每列填入 1 至 %d。长按数字可连续填写。") % model.n
-	board.queue_redraw()
-	update_clock()
 
 func update_clock() -> void:
 	if lab.active and page=="play": return
@@ -1215,20 +1195,18 @@ func update_clock() -> void:
 
 func pick(i: int) -> void:
 	grace_cell = -1
-	model.selected = i
+	model.select_cell(i)
 	model.state.reading_done = true
 	if onboarding and not model.fixed(i):
 		lesson_step = 1
 		model.state.teaching = 1
-	if locked and not model.fixed(i):
-		input_digit(locked)
-		return
+	if board.did_slide: last_cell = -1
 	var now := Time.get_ticks_msec()
 	if last_cell==i and now-last_touch<300 and not model.fixed(i) and model.state["values"][i]==0:
 		toggle_pen()
 		last_cell = -1
 		return
-	last_cell = i
+	last_cell = -1 if board.did_slide else i
 	last_touch = now
 	refresh(L.t("固定数字不可修改") if model.fixed(i) else "")
 
@@ -1238,6 +1216,17 @@ func toggle_pen() -> void:
 	var explain_note: bool = model.pencil and not data.get("pen_seen",false) and not lab.active
 	if explain_note: data.pen_seen = true
 	refresh(L.say("点数字记下候选，再点一次取消。笔记不计错。","Tap a digit to note it. Tap again to remove. Notes never count as errors.") if explain_note else "")
+
+func commit_notes(bits: int) -> void:
+	grace_cell = -1
+	model.state.reading_done = true
+	if lab.active: proof = []
+	model.state.pencil_used = true
+	growth.event("note",model.state)
+	model.toggle_notes(bits)
+	if data.sound: sound_note.play()
+	vibrate(30)
+	changed()
 
 func input_digit(d: int) -> void:
 	if page!="play": return
@@ -1253,20 +1242,20 @@ func input_digit(d: int) -> void:
 		refresh(L.say("该候选数已被组合排除，可在区域组合中恢复。","Restore the crossed-out combination to use this note."))
 		return
 	if d and model.pencil:
-		model.state.pencil_used = true
-		growth.event("note",model.state)
-	elif d and d == model.answer[model.selected]:
+		commit_notes(1<<d)
+		return
+	if d and d == model.answer[model.selected]:
 		growth.event("digit",model.state)
 	if d and not model.pencil and d!=model.state["values"][model.selected]:
 		model.state.inputs = model.state.get("inputs",0)+1
 	# Grace is only available in isolated DEV sessions. A later action keeps the error.
-	var grace: bool = dev.active and data.grace_ms>0 and data.mode!=0 and not data.advance and not locked and not model.pencil
+	var grace: bool = dev.active and data.grace_ms>0 and data.mode!=0 and not data.advance and not model.pencil
 	var now := Time.get_ticks_msec()
 	if grace and grace_cell==model.selected and now<=grace_until and (not d or d==model.answer[model.selected]):
 		model.state.errors = maxi(0,model.state.errors-1)
 	grace_cell = -1
 	var before: int = model.state.errors
-	model.enter(d,data.clean)
+	model.enter(d,data.clean,data.clean_cage)
 	if grace and model.state.errors>before:
 		grace_cell = model.selected
 		grace_until = now+data.grace_ms
@@ -1276,7 +1265,7 @@ func input_digit(d: int) -> void:
 	if data.sound:
 		if model.pencil or d==0: sound_note.play()
 		else: player.play()
-	if d and data.advance and not model.pencil and not locked:
+	if d and data.advance and not model.pencil:
 		model.selected = model.next_blank()
 	vibrate(30)
 	changed()
@@ -1299,15 +1288,13 @@ var note_down_at := -1
 
 func note_menu() -> void:
 	var y := bottom_card(game_header("notes"),"笔记管理","wand",play)
-	var ask: bool = model.visible_notes(model.selected,data.link_notes)!=0
-	var unit := (panel_height()-y-151)/(3 if ask else 2)
+	var unit := (panel_height()-y-151)/2
 	var help := L.say("补充时会保留手动修改或清空过的格子。","Filling skips cells you edited or erased.")
 	label(help,y+74,40,22,43,634).add_theme_color_override("font_color",colors.soft)
 	btn("补充空白笔记",58,y+118,294,fill_notes,unit-10,true,26)
 	btn("重新生成全部笔记",368,y+118,294,ask_rebuild,unit-10,false,26)
 	btn("清空自动笔记",58,y+118+unit,294,ask_clear.bind(false),unit-10,false,26)
 	btn("清空全部笔记",368,y+118+unit,294,ask_clear.bind(true),unit-10,false,26)
-	if ask: btn("询问候选数",58,y+118+2*unit,604,coach.inspect_note,unit-10,false,25)
 
 func ask_rebuild() -> void:
 	modal_page("clear_notes")
@@ -1420,8 +1407,13 @@ func close_hint() -> void:
 	else: coach.close()
 
 func apply_hint() -> void:
-	if coach.reviewing or coach.stage!=4 or page!="hint": return
+	if coach.reviewing or page!="hint": return
 	var s: Dictionary = proof[proof_index]
+	var last_frame: bool = coach.stage==3 and s.get("live",false) and coach.frame_index>=0 and coach.frame_index==coach.pages.size()-1
+	if coach.stage!=4 and not last_frame: return
+	if s.get("live",false) and not s.result:
+		if s.technique!="stalled": coach.apply_changes(s)
+		return
 	model.selected = s.target
 	model.pencil = false
 	play()
@@ -1467,13 +1459,6 @@ func _process(delta: float) -> void:
 		resume_redraws -= 1
 	if note_down_at>=0 and page=="play" and Time.get_ticks_msec()-note_down_at>=480:
 		note_menu()
-	if held and page=="play" and Time.get_ticks_msec()-held_at>=420:
-		grace_cell = -1
-		locked = 0 if locked==held else held
-		long_press = true
-		held = 0
-		refresh()
-		if data.sound: sound_note.play()
 	if page in ["play","combinations","hint","notes"] and not coach.reviewing:
 		if dev.interacting() or (onboarding and not model.state.get("reading_done",false)): return
 		var previous := int(model.state.time)
@@ -1591,7 +1576,7 @@ func _notification(what: int) -> void:
 			if page=="home": home()
 			elif page=="pause": pause_game()
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_CLOSE_REQUEST]:
-		held = 0
+		if page=="play" and note_strip: note_strip.reset()
 		note_down_at = -1
 		music.suspend(true)
 		for channel in [player,sound_note,sound_win]: channel.stop()

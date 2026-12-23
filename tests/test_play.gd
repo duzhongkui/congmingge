@@ -56,6 +56,54 @@ func audit_homes() -> void:
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.home()
 
+func pointer(widget: Control,at: Vector2,phase: String) -> void:
+	var event: InputEventMouse
+	if phase=="move":
+		event = InputEventMouseMotion.new()
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	else:
+		event = InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = phase=="start"
+	event.position = at
+	widget._gui_input(event)
+
+func gestures() -> void:
+	var m = ui.model
+	var grid = ui.board
+	var cell: int = m.selected
+	var side: float = 648.0/m.n
+	var here := Vector2(cell%m.n+.5,cell/m.n+.5)*side
+	var other := Vector2(648,648)-here
+	pointer(grid,here,"start")
+	pointer(grid,other,"move")
+	assert(grid.drag_cell!=cell and m.selected==cell)
+	pointer(grid,here,"end")
+	assert(m.selected==cell and not m.pencil and grid.drag_cell<0)
+	ui.toggle_pen()
+	var strip = ui.note_strip
+	var stride: float = strip.size.x/m.n
+	var a := Vector2(.5*stride,30)
+	var b := Vector2(2.5*stride,30)
+	var before: Array = m.snapshot()
+	var count: int = m.state.past.size()
+	pointer(strip,a,"start")
+	pointer(strip,b,"move")
+	assert(grid.draft_notes==14 and m.snapshot()==before)
+	pointer(strip,a,"end")
+	assert(m.state.notes[cell]==14 and m.state.past.size()==count+1)
+	pointer(strip,b,"start")
+	pointer(strip,a,"end")
+	assert(not m.state.notes[cell] and m.state.past.size()==count+2)
+	ui.history(true)
+	assert(m.state.notes[cell]==14)
+	ui.history(true)
+	assert(m.snapshot()==before)
+	pointer(strip,b,"start")
+	pointer(strip,b-Vector2(0,100),"end")
+	assert(m.snapshot()==before and grid.draft_notes==-1)
+	ui.toggle_pen()
+
 func run() -> void:
 	for en in [true,false]:
 		ui = preload("res://main.tscn").instantiate()
@@ -125,17 +173,11 @@ func run() -> void:
 		ui.pick(ui.model.selected)
 		assert(ui.model.pencil)
 		ui.toggle_pen()
-		ui.number_down(2)
-		ui.held_at -= 500
-		ui._process(0.01)
-		ui.number_up(2)
-		ui.number_release(2)
-		assert(ui.locked==2)
-		ui.pick(ui.model.selected)
+		gestures()
+		ui.digit_keys[1].pressed.emit()
 		assert(ui.model.state["values"][ui.model.selected]==2)
 		ui.history(true)
 		ui.data.advance = true
-		ui.locked = 0
 		var cell: int = ui.model.selected
 		ui.model.pencil = true
 		ui.input_digit(1)

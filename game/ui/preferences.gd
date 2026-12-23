@@ -5,6 +5,7 @@ const Kit = preload("res://themes/collection.gd")
 const Jiangnan = preload("res://themes/jiangnan.gd")
 var h
 var paused := false
+var list_offset := 0
 var credits
 
 func _init(host) -> void:
@@ -12,9 +13,10 @@ func _init(host) -> void:
 	credits = preload("res://ui/credits.gd").new(host)
 
 func back() -> void:
-	h.settings(paused)
+	open(paused,true)
 
-func open(pause_route: bool) -> void:
+func open(pause_route: bool,returning:=false) -> void:
+	if not returning and h.page not in ["settings","options"]: list_offset = 0
 	paused = pause_route
 	h.screen("options" if paused else "settings")
 	var c: Dictionary = h.colors
@@ -25,30 +27,42 @@ func open(pause_route: bool) -> void:
 	if OS.is_debug_build():
 		h.lab.taps = 0
 		h.flat("",189,3,342,80,h.lab.tap.bind(paused))
-	var names := ["检查方式","自动清理同行列笔记",L.say("自动跳格（优先同区）","Auto-advance within cage first"),"显示计时",
-		L.say("顶部运算提示","Show target"),L.say("区域计算过程","Cage arithmetic"),L.say("区域组合联动笔记","Link notes to combinations"),L.say("背景音乐","Music"),"输入音效","手机振动",
+	var area: ScrollContainer = h.hub.begin_list(90,100)
+	area.name = "SettingsList"
+	var help := {
+		"mode":L.t(["即时纠错会影响独立解题星","仅显示规则冲突，错填仍计入错误","只在通关时检查，错填仍计入错误"][d.mode]),
+		"clean":L.say("填数后，删除同行、同列的相同笔记，含手写。","Remove matching notes in the row and column."),
+		"clean_cage":L.say("按区域算式清理失效的自动笔记，保留手写。","Clear invalid auto notes. Keep handwritten notes."),
+		"advance":L.say("填数后，优先选中同一区域最近的空格。","Select the nearest blank in the same cage first."),
+		"show_target":L.say("在棋盘上方显示当前区域的目标和运算符。","Show the cage target and operator above the grid."),
+		"region":L.say("显示加法、乘法区已填的数字和剩余目标。","Show progress in addition and product cages."),
+		"link_notes":L.say("划掉组合时隐藏对应笔记，取消划线后恢复。","Hide notes for crossed-out combinations until restored.")}
+	var names := ["检查方式",L.say("清理行列笔记","Clear row and column notes"),L.say("清理区域笔记","Clear cage notes"),L.say("自动跳格","Auto-advance"),"显示计时",
+		L.say("顶部运算提示","Show target"),L.say("区域计算过程","Cage arithmetic"),L.say("组合联动笔记","Link notes to combinations"),L.say("背景音乐","Music"),"输入音效","手机振动",
 		L.say("外观","Appearance"),"语言"]
-	var keys := ["mode","clean","advance","timer","show_target","region","link_notes","music","sound","buzz","appearance","lang"]
+	var keys := ["mode","clean","clean_cage","advance","timer","show_target","region","link_notes","music","sound","buzz","appearance","lang"]
+	var split := keys.find("music")
 	if c.id=="south":
-		keys.insert(9,"ambience")
-		names.insert(9,L.say("水乡环境音","Lake sounds"))
-		keys.insert(8,"songbook")
-		names.insert(8,L.say("江南曲目","River music"))
+		var ambient := keys.find("sound")+1
+		keys.insert(ambient,"ambience")
+		names.insert(ambient,L.say("水乡环境音","Lake sounds"))
+		keys.insert(split+1,"songbook")
+		names.insert(split+1,L.say("江南曲目","River music"))
 	var appearances := [L.say("浅色","Light"),L.say("深色","Dark"),L.say("跟随系统","System")]
 	var values := {"mode":h.CHECKS[d.mode],"appearance":appearances[d.appearance],"lang":"简体中文" if L.english else "English"}
-	var row: int = (h.panel_height()-570)/keys.size()
-	var y := 98
+	var y := 9
 	for section in 2:
-		var count := keys.size()-7 if section else 7
-		h.sheet(36,y,648,62+count*row,29,7,c.card)
+		var count := keys.size()-split if section else split
+		var card = h.sheet(36,y,648,62,29,7,c.card)
 		var cap = h.label("显示与声音" if section else "解题偏好",y,56,24,72,540)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cap.add_theme_color_override("font_color",c.key)
 		h.sheet(46,y+17,7,24,4,0,c.pop)
 		y += 53
 		for offset in count:
-			var i := section*7+offset
+			var i := section*split+offset
 			var k: String = keys[i]
+			var row := 92 if help.has(k) else 72
 			if offset: h.sheet(66,y,588,1,0,0,c.edge)
 			if k=="songbook":
 				h.label(names[i],y,row,26,68,218).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -64,25 +78,42 @@ func open(pause_route: bool) -> void:
 				audio_row(k,names[i],y,row,action)
 				y += row
 				continue
-			h.flat("",38,y,644,row,action).accessibility_name = L.t(names[i])
-			h.label(names[i],y,row,26,68,426).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var hit = h.flat("",38,y,644,row,action)
+			hit.accessibility_name = L.t(names[i])
+			var top := y+6 if help.has(k) else y
+			var height := 42 if help.has(k) else row
+			h.label(names[i],top,height,27,68,470).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if help.has(k):
+				var detail = h.label(help[k],y+46,36,22,68,515 if k!="mode" else 581)
+				detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+				detail.add_theme_color_override("font_color",c.error if k=="mode" and d.mode==0 else c.soft.lerp(c.ink,0.18))
+				h.victory.fit(detail)
+				hit.accessibility_description = help[k]
 			if values.has(k):
-				var choice = h.label(values[k],y,row,24,338,308)
+				var choice = h.label(values[k],top,height,24,338,308)
 				choice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				choice.add_theme_color_override("font_color",c.key)
 			else: h.switch_at(591,y+(row-34)/2,d[k])
 			y += row
-		y += 30
-		if section==0:
-			var warning: String = ["即时纠错会影响独立解题星","仅显示规则冲突，错填仍计入错误","只在通关时检查，错填仍计入错误"][d.mode]
-			h.label(warning,y-15,55,22,42,636).add_theme_color_override("font_color",c.error if d.mode==0 else c.soft)
-			y += 51
+		card.size.y = y-card.position.y+10
+		y += 34
 	var labels := [L.say("显示与动效","Display & motion"),L.say("存档备份","Save backups"),"主题馆","玩法说明"]
 	var actions := [comfort,h.dev.backups.bind(back),h.gallery.open.bind(back),guide]
 	for i in 4:
 		h.btn(labels[i],36+i%2*334,y+i/2*84,314,actions[i],72,i==0,26)
-	h.flat(L.say("关于","About"),36,y+169,314,76,credits.open,"badge")
-	h.flat("继续游戏" if paused else "返回首页",370,y+169,314,76,h.play if paused else h.home,"play" if paused else "home")
+	h.hub.end_list(area,y+156,list_offset)
+	var content_height := y+182
+	var scale: float = area.size.y/content_height
+	var thumb = h.sheet(694,area.position.y,5,area.size.y*scale,3,0,Color(c.key,0.32))
+	thumb.visible = scale<1.0
+	area.get_v_scroll_bar().value_changed.connect(func(value):
+		if area.is_inside_tree():
+			list_offset = int(value)
+			thumb.position.y = area.position.y+value*scale)
+	y = h.panel_height()-90
+	h.sheet(40,y-9,640,1,0,0,c.edge)
+	h.flat(L.say("关于","About"),36,y,314,76,credits.open,"badge")
+	h.flat("继续游戏" if paused else "返回首页",370,y,314,76,h.play if paused else h.home,"play" if paused else "home")
 
 func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -> void:
 	var volume := "ambient_volume" if key=="ambience" else key+"_volume"
@@ -150,7 +181,7 @@ func songbook() -> void:
 		"auto":L.say("随画卷切换日景、夜景","Switch with the scenery"),
 		"day":L.say("晨光水巷 · 笛声与琵琶","Daylight · Dizi and pipa"),
 		"night":L.say("灯影入河 · 二胡与筝","Lanterns · Erhu and zheng"),
-		"whisper":L.say("琵琶、洞箫与无词轻哼","Pipa, xiao and soft humming")}
+		"whisper":L.say("琵琶、洞箫与女声轻吟","Pipa, xiao and soft vocals")}
 	h.sheet(36,103,648,205,26,7,c.card)
 	h.picture(visit.texture.trim_prefix("res://themes/"),53,120,272,170)
 	var status := L.say("正在试听","Preview") if sample else L.say("当前选择","Selected")
@@ -285,8 +316,8 @@ func guide() -> void:
 	var paragraphs := [
 		[L.say("每行每列不重复","One of each"),L.say("4×4 用 1 到 4，6×6 用 1 到 6。每行、每列都要用到每个数字一次。","Use 1–4 on a 4×4 board, 1–6 on a 6×6. Each digit appears once per row and column.")],
 		[L.say("粗线围出运算区","Follow the bold lines"),L.say("7+ 的两格可以填 3 和 4。6× 的两格可以填 2 和 3。减法、除法用大数减或除以小数。","Two cells marked 7+ can hold 3 and 4. For 6× try 2 and 3. For − and ÷, start with the larger digit.")],
-		[L.say("落笔前先试一试","Try possibilities"),L.say("点空格再点数字。双击空格切换笔记，长按数字锁定。自动笔记和区域组合不扣星。","Tap a cell, then a digit. Double-tap an empty cell for notes. Hold a digit to lock it. Notes and combinations cost no stars.")],
-		[L.say("三颗星各有来由","How stars work"),L.say("完成、零错误、独立解题各得一星。查看推理、结论、答案或开启即时纠错会影响独立解题星。","Earn one star each for finishing, no mistakes and independence. Detailed hints, reveals, answer checks or instant correction affect independence.")]
+		[L.say("落笔前先试一试","Try possibilities"),L.say("滑动选格，双击空格切换笔记。滑过数字可批量添加或删除笔记。自动笔记和区域组合不扣星。","Slide to select. Double-tap a blank for notes, then swipe digits to add or remove notes. Notes and combinations cost no stars.")],
+		[L.say("三颗星各有来由","How stars work"),L.say("完成、零错误、独立解题各得一星。只看方向不扣星。查看解法、检查答案或即时纠错会影响独立解题星。","Earn one star each for finishing, no mistakes and independence. Clues are free. Solutions, checks and instant corrections affect independence.")]
 	]
 	var y := 268
 	var step: int = (h.panel_height()-y-154)/4

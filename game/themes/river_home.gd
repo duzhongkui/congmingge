@@ -92,16 +92,22 @@ func scenery(state: Dictionary,top: int,depth: int) -> void:
 	var shade := GradientTexture2D.new()
 	shade.gradient = Gradient.new()
 	shade.gradient.colors = PackedColorArray([c.bg,Color(c.bg,0.73),Color(c.bg,0)])
-	shade.gradient.offsets = PackedFloat32Array([0,0.29,1])
+	shade.gradient.offsets = PackedFloat32Array([0,0.48 if v.equipped else 0.29,1])
 	shade.fill_to = Vector2.DOWN
 	var veil := TextureRect.new()
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	veil.texture = shade
 	veil.position = Vector2(0,top)
-	veil.size = Vector2(720,87)
+	veil.size = Vector2(720,114 if v.equipped else 87)
 	h.panel.add_child(veil)
-	if L.english:
+	if v.equipped:
+		if L.english: v.brand(52,top-7,265,false,c.ink)
+		else:
+			h.picture("art/journeys/calligraphy.webp",35,top-7,258,69).modulate = c.ink
+			h.sheet(299,top-2,32,57,5,0,RED)
+			for i in 2: v.caption("江南"[i],299,top+i*26,32,27,22,RICE)
+	elif L.english:
 		v.brand(228,top-24,264,false,c.ink)
 	else:
 		h.picture("art/journeys/calligraphy.webp",185,top-28,290,77).modulate = c.ink
@@ -174,8 +180,11 @@ func handscroll(top: int,end: int) -> void:
 	var width := 261
 	var dy := mini(141,(end-top)/2-67)
 	var up := center-dy-41
-	var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],left,up-4,width,66,h.hub.levels,"",23)
-	v.paint(xp,c.key)
+	if v.equipped:
+		up -= 32 if v.timer else 8
+	else:
+		var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],left,up-4,width,66,h.hub.levels,"",23)
+		v.paint(xp,c.key)
 	v.caption(v.grade+"   "+v.grid,left,up+59,width,59,34,c.ink)
 	if v.timer: v.caption(v.timer,left,up+113,width,36,23,c.key)
 	v.shuffle(left,center-15,width,c.ink)

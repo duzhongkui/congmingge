@@ -1,13 +1,20 @@
 extends RefCounted
 
 const L = preload("res://locale.gd")
+const NextMove = preload("res://hints/next_move.gd")
 
 var n: int
 var answer: Array
 var cages: Array
 var group := {}
 var state: Dictionary
-var selected := 0
+# Only an intentional selection asks for a deduction about this cell.
+# The opening cursor and auto-advance should still offer the easiest board move.
+var hint_focus := -1
+var selected := 0:
+	set(cell):
+		if selected!=cell: hint_focus = -1
+		selected = cell
 var pencil := false
 # Derived only. Undo and older saves keep the original hand and auto masks.
 var filtered := {}
@@ -37,7 +44,7 @@ func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 		state.automatic.fill(0)
 	selected = clampi(state.get("cursor",maxi(0,state["values"].find(0))),0,n*n-1)
 	pencil = state.get("pencil",false)
-	state.merge({"excluded":{},"strikes":{},"premises":{}})
+	state.merge({"excluded":{},"strikes":{},"premises":{},"omitted":{}})
 	if not state.has("edited_notes"): state.edited_notes = handwritten_cells()
 	rebuild_filter()
 
@@ -77,11 +84,63 @@ func dismiss(i: int,removed: Array) -> void:
 	var before := snapshot()
 	var mask := 0
 	for d in removed: mask |= 1<<d
-	for d in removed:
-		state.premises[i*10+d] = state["values"].duplicate()
+	exclude(i,mask)
+	record(before)
+
+func exclude(i: int,mask: int) -> void:
+	for d in range(1,n+1):
+		if mask & (1<<d): state.premises[i*10+d] = state["values"].duplicate()
 	state.excluded[i] = state.excluded.get(i,0) | mask
 	state.notes[i] &= ~mask
 	state.automatic[i] &= ~mask
+	forget_omission(i,mask)
+
+func forget_omission(i: int,mask: int) -> void:
+	if not state.omitted.has(i): return
+	state.omitted[i] &= ~mask
+	if not state.omitted[i]: state.omitted.erase(i)
+
+func wrong_values() -> Array:
+	var wrong := []
+	for i in n*n:
+		if not fixed(i) and state["values"][i] and state["values"][i]!=answer[i]: wrong.append(i)
+	return wrong
+
+func select_cell(cell: int) -> void:
+	selected = cell
+	hint_focus = cell
+
+func next_hint(linked:=true) -> Dictionary:
+	return NextMove.new(self,linked).choose(wrong_values())
+
+# One history entry for the entire proof, including edits in multiple cages.
+func apply_changes(move: Dictionary,linked:=true) -> void:
+	var before := snapshot()
+	for id in move.get("restore",{}):
+		for text in move.restore[id]: state.strikes[id].erase(text)
+		if not state.strikes[id]: state.strikes.erase(id)
+	if move.has("restore"): rebuild_filter()
+	for i in move.changes:
+		if fixed(i): continue
+		var mask := 0
+		for d in move.changes[i]: mask |= 1<<d
+		if move.technique=="correct":
+			if state["values"][i] and mask & (1<<state["values"][i]):
+				invalidate(i)
+				state["values"][i] = 0
+			continue
+		if state["values"][i]: continue
+		if move.technique in ["complete_notes","review_notes"]:
+			mask &= ~int(state.notes[i])
+			state.notes[i] |= mask
+			state.automatic[i] |= mask
+			forget_omission(i,mask)
+		elif move.technique=="clean_notes":
+			state.notes[i] &= ~mask
+			state.automatic[i] &= ~mask
+		else:
+			mask &= visible_notes(i,linked)
+			if mask: exclude(i,mask)
 	record(before)
 
 func affected(i: int, j: int) -> bool:
@@ -94,7 +153,12 @@ func invalidate(j: int) -> void:
 	if state["values"][j]:
 		for code in state.premises.keys():
 			if state.premises[code][j]:
-				state.excluded[code/10] &= ~(1<<(code%10))
+				var cell: int = code/10
+				var bit: int = 1<<(code%10)
+				state.excluded[cell] &= ~bit
+				# Recheck a previous deletion on the new board before suggesting a refill.
+				if not state["values"][cell]:
+					state.omitted[cell] = state.omitted.get(cell,0) | bit
 				state.premises.erase(code)
 	for i in state.strikes.keys():
 		if affected(i,j):
@@ -150,7 +214,7 @@ func handwritten_cells() -> Dictionary:
 	return cells
 
 func snapshot() -> Array:
-	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate(),state.edited_notes.duplicate()]
+	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate(),state.edited_notes.duplicate(),state.omitted.duplicate()]
 
 func record(before: Array) -> void:
 	if before == snapshot(): return
@@ -173,35 +237,64 @@ func history(undo: bool) -> void:
 	state.strikes = item[5] if item.size()>5 else {}
 	state.premises = item[6] if item.size()>6 else {}
 	state.edited_notes = item[7] if item.size()>7 else handwritten_cells()
+	state.omitted = item[8] if item.size()>8 else {}
 	rebuild_filter()
 
-func enter(d: int, clean: bool) -> void:
+# A single key and a swept row of keys share one undoable edit.
+func toggle_notes(bits: int) -> void:
+	if not bits or state["values"][selected]: return
+	var before := snapshot()
+	state.edited_notes[selected] = true
+	var removed: int = state.notes[selected] & bits
+	if removed: state.omitted[selected] = state.omitted.get(selected,0) | removed
+	forget_omission(selected,bits & ~removed)
+	state.notes[selected] ^= bits
+	state.automatic[selected] &= ~bits
+	if state.excluded.has(selected): state.excluded[selected] &= ~bits
+	for d in range(1,n+1):
+		if bits & (1<<d): state.premises.erase(selected*10+d)
+	record(before)
+
+func enter(d: int, clean: bool,clean_cage:=clean) -> void:
 	if fixed(selected): return
+	if pencil and d:
+		toggle_notes(1<<d)
+		return
 	var before := snapshot()
 	var v: Array = state["values"]
-	if pencil and d:
-		if not v[selected]:
-			state.edited_notes[selected] = true
-			state.notes[selected] ^= 1 << d
-			state.automatic[selected] &= ~(1 << d)
-			if state.excluded.has(selected): state.excluded[selected] &= ~(1<<d)
-			state.premises.erase(selected*10+d)
-	else:
-		if d and d != v[selected] and d != answer[selected]: state.errors += 1
-		if v[selected]!=d: invalidate(selected)
-		if d:
-			state.edited_notes.erase(selected)
-		elif not v[selected] and state.notes[selected]:
-			state.edited_notes[selected] = true
-		v[selected] = d
-		state.notes[selected] = 0
-		state.automatic[selected] = 0
-		if clean and d:
-			for j in n*n:
-				if peer(selected,j):
-					state.notes[j] &= ~(1 << d)
-					state.automatic[j] &= ~(1 << d)
+	if d and d != v[selected] and d != answer[selected]: state.errors += 1
+	if v[selected]!=d: invalidate(selected)
+	if d:
+		state.omitted.erase(selected)
+		state.edited_notes.erase(selected)
+	elif not v[selected] and state.notes[selected]:
+		state.edited_notes[selected] = true
+	v[selected] = d
+	state.notes[selected] = 0
+	state.automatic[selected] = 0
+	if d and (clean or clean_cage):
+		var cleanup := cleanup_after(selected,d,clean,clean_cage)
+		for removals in cleanup.values():
+			for j in removals:
+				state.notes[j] &= ~removals[j]
+				state.automatic[j] &= ~removals[j]
 	record(before)
+
+# The hint preview and actual placement share this calculation. A preview never
+# changes the board, even when the player decides to solve the step by hand.
+func cleanup_after(cell: int,d: int,clean: bool,clean_cage: bool) -> Dictionary:
+	var lines := {}
+	var regions := {}
+	var feasible := candidates(cell,d) if clean_cage and state.automatic.any(func(bits): return bits!=0) else []
+	for j in n*n:
+		if j==cell or not state.notes[j]: continue
+		var repeated: int = (state.notes[j] & (1<<d)) if peer(cell,j) else 0
+		if clean and repeated: lines[j] = repeated
+		# A placement can be wrong. Don't blank a whole cage with no solution.
+		if feasible.is_empty() or not feasible[j]: continue
+		var invalid: int = state.automatic[j] & ~feasible[j] & ~repeated
+		if invalid: regions[j] = invalid
+	return {"lines":lines,"regions":regions}
 
 # Enumerate legal assignments in one cage, respecting all placed row/column digits.
 func enumerate_cage(cage: Array, v: Array, k: int, out: Array) -> void:
@@ -266,13 +359,16 @@ func strike(i: int,text: String) -> void:
 	rebuild_filter()
 	record(before)
 
-func candidates() -> Array:
+func candidates(changed: int = -1,digit: int = 0) -> Array:
 	var masks := []
 	masks.resize(n*n)
 	masks.fill(0)
+	var placed: Array = state["values"].duplicate()
+	if changed>=0: placed[changed] = digit
 	for cage in cages:
+		if changed>=0 and (not affected(cage[1][0],changed) or not cage[1].any(func(i): return state.automatic[i]!=0)): continue
 		var out := []
-		enumerate_cage(cage,state["values"].duplicate(),0,out)
+		enumerate_cage(cage,placed,0,out)
 		for row in out:
 			for k in row.size():
 				var i: int = cage[1][k]
@@ -293,16 +389,21 @@ func auto_notes(rebuild:=false) -> Dictionary:
 			kept += 1
 			continue
 		var bits: int = masks[i] & ~int(state.excluded.get(i,0))
+		if not rebuild: bits &= ~int(state.omitted.get(i,0))
 		if edited or state.notes[i]!=bits: updated += 1
 		state.automatic[i] = bits
 		state.notes[i] = bits
-	if rebuild: state.edited_notes.clear()
+	if rebuild:
+		state.edited_notes.clear()
+		state.omitted.clear()
 	record(before)
 	return {"updated":updated,"kept":kept}
 
 func clear_notes(all_notes: bool) -> void:
 	var before := snapshot()
-	if all_notes: state.edited_notes.clear()
+	if all_notes:
+		state.edited_notes.clear()
+		state.omitted.clear()
 	for i in n*n:
 		state.notes[i] = 0 if all_notes else state.notes[i] & ~state.automatic[i]
 		state.automatic[i] = 0

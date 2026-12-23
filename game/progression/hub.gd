@@ -44,7 +44,7 @@ func page(title: String, back: Callable) -> void:
 	h.heading(title,back)
 	h.hub_back = back
 
-func begin_list(top:=100, bottom:=20) -> ScrollContainer:
+func begin_list(top:=114, bottom:=38) -> ScrollContainer:
 	var area := ScrollContainer.new()
 	area.position.y = top
 	area.size = Vector2(720,h.panel_height()-top-bottom)
@@ -85,6 +85,7 @@ func open_drawer(index: int) -> void:
 
 const Honors = preload("res://progression/honors.gd")
 var album_offset := 0
+var pending_title := ""
 
 func profile() -> void:
 	g.roll(h.today())
@@ -257,7 +258,7 @@ func annual(year: int,offset: int) -> void:
 
 func rules(source: ScrollContainer=null) -> void:
 	page(L.t("成长规则"),levels.bind(source.scroll_vertical if source else 0))
-	h.reading(L.t("通关、零错误、独立解题各得一星，保留单局最高星级。\n\n笔记、区域组合、观察方向和尝试方法保留独立解题星。详细推理、查看结论、检查答案和即时纠错影响此星。任何检查模式都会记录错填，撤销不清除错误。\n\n无辅助任务、竞速和无辅助技巧勋章要求不使用自动笔记、区域组合或任何提示及答案检查。心算还要求不做手写笔记。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重玩得 10%，每天最多 50 点。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章，集齐同一年 12 枚获得年度大师。日期回退时暂停日期奖励。"),124,h.panel_height()-170,18)
+	h.reading(L.t("通关、零错误、独立解题各得一星，保留单局最高星级。\n\n笔记、区域组合和查看观察方向保留独立解题星。主动查看解法、检查答案或开启即时纠错会影响此星。任何检查模式都会记录错填，撤销不清除错误。\n\n无辅助任务、竞速和无辅助技巧勋章要求不使用自动笔记、区域组合或任何提示及答案检查。心算还要求不做手写笔记。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重玩得 10%，每天最多 50 点。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章，集齐同一年 12 枚获得年度大师。日期回退时暂停日期奖励。"),124,h.panel_height()-170,18)
 
 func achievements() -> void:
 	page(achievements_title(),profile)
@@ -291,7 +292,7 @@ func detail(a, from_profile: bool) -> void:
 	h.sheet(34,271,652,305,29,0,h.colors.peer)
 	if hidden: h.picture("icons/lock.svg",300,125,120,120).modulate = h.colors.soft
 	if not hidden:
-		medal(a,280,94,160,got)
+		medal(a,290,115,140,got)
 		if not got: h.panel.get_child(-1).modulate.a = 0.8
 	var grade := rarity(int(a.rarity))+L.t("勋章   ·   +%d EXP") % a.xp
 	if a.id=="summit_100": grade = L.say("传说勋章  ·  永久收藏","Legendary · Permanent")
@@ -337,16 +338,29 @@ func keepsake_page(a: Dictionary,got: bool) -> void:
 		h.menu(L.say("查看同类藏品","View this collection"),y,open_drawer.bind(family),true)
 
 func medal_actions(a: Dictionary,y: int) -> void:
-	h.menu(L.t("卸下称号") if p.title==a.id else L.t("佩戴称号"),y,wear.bind(a.id),true)
+	var action := L.say("已佩戴 · 点击卸下","Equipped · Remove title") if p.title==a.id else L.say("佩戴称号 · 展示在首页","Wear title on home screen")
+	h.menu(action,y,wear.bind(a.id),true)
 	var title := L.t("取消展示") if a.id in p.pins else (L.t("替换最早展示的勋章") if p.pins.size()==3 else L.t("展示到档案"))
 	if h.colors.id=="south" and a.id not in p.pins and p.pins.size()==3:
 		title = L.say("替换最早展示的藏品","Replace oldest keepsake")
 	h.menu(title,y+120,pin.bind(a.id))
 
 func wear(id: String) -> void:
+	if not p.earned.has(id) or not g.by_id.has(id): return
 	p.title = "" if p.title==id else id
+	pending_title = p.title
 	h.persist()
 	profile()
+	var message := L.say("已佩戴「%s」","Now wearing %s") if p.title else L.say("已恢复等级称号「%s」","Restored %s")
+	var toast = h.sheet(76,h.panel_height()-165,568,76,32,8,h.colors.key)
+	var feedback = h.label(message % g.title(),0,76,26,15,538)
+	feedback.reparent(toast,false)
+	feedback.add_theme_color_override("font_color",h.colors.onkey)
+	h.victory.fit(feedback)
+	var motion = toast.create_tween()
+	motion.tween_interval(2.1)
+	motion.tween_property(toast,"modulate:a",0.0,0.2)
+	motion.tween_callback(toast.queue_free)
 
 func pin(id: String) -> void:
 	if id in p.pins: p.pins.erase(id)
@@ -708,12 +722,12 @@ func backgrounds(back: Callable, year:=0, offset:=0, in_gallery:=false) -> void:
 	var now := int(g.today.left(4))
 	if year==0: year = int(h.data.wallpaper.left(4)) if h.data.wallpaper else now
 	page(L.say("我的装扮","My collection") if in_gallery else L.say("我的背景","Backdrops"),back)
-	var shift_y := 75 if in_gallery else 0
+	var shift_y := 82 if in_gallery else 0
 	if in_gallery: h.gallery.collection_tabs(true)
-	if year>1970: journal.arrow(40,104+shift_y,false,backgrounds.bind(back,year-1,0,in_gallery),L.say("上年","Prev"))
-	if year<now: journal.arrow(568,104+shift_y,true,backgrounds.bind(back,year+1,0,in_gallery),L.say("下年","Next"))
-	h.label("%d    ·    %d / 12" % [year,g.full_months(str(year))],103+shift_y,72,31)
-	var area := begin_list(193+shift_y,125)
+	if year>1970: journal.arrow(40,108+shift_y,false,backgrounds.bind(back,year-1,0,in_gallery),L.say("上年","Prev"))
+	if year<now: journal.arrow(568,108+shift_y,true,backgrounds.bind(back,year+1,0,in_gallery),L.say("下年","Next"))
+	h.label("%d    ·    %d / 12" % [year,g.full_months(str(year))],108+shift_y,72,31)
+	var area := begin_list(193+shift_y,137)
 	for i in 13:
 		var annual := i==12
 		var id := str(year) if annual else "%04d-%02d" % [year,i+1]
@@ -739,7 +753,7 @@ func backgrounds(back: Callable, year:=0, offset:=0, in_gallery:=false) -> void:
 		var hit = h.flat("",x,y,w,232,open_backdrop.bind(id,area,back,in_gallery))
 		hit.accessibility_name = id+" "+title+" "+status
 	end_list(area,1750,offset)
-	var reset = h.btn(L.say("恢复默认背景","Restore default"),43,h.panel_height()-108,634,wallpaper.bind(""),82,false,27)
+	var reset = h.btn(L.say("恢复默认背景","Restore default"),43,h.panel_height()-120,634,wallpaper.bind(""),82,false,27)
 	reset.disabled = h.data.wallpaper.is_empty()
 
 func open_backdrop(id: String,area: ScrollContainer,back: Callable,in_gallery:=false) -> void:
