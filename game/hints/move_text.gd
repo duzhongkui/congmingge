@@ -1,6 +1,7 @@
 extends RefCounted
 
 const L = preload("res://locale.gd")
+const Cleanup = preload("res://hints/cleanup_text.gd")
 const Lesson = preload("res://hints/lesson.gd")
 const Rules = preload("res://reasoner.gd")
 
@@ -60,20 +61,8 @@ static func errors(m,s: Dictionary) -> String:
 
 static func describe(m,s: Dictionary) -> String:
 	var text := explanation(m,s)
-	if not s.has("cleanup"): return text
-	var cleanup: Dictionary = s.cleanup
-	var groups := {}
-	for cell in cleanup.regions:
-		var key: int = m.group[cell][1][0]
-		if not groups.has(key): groups[key] = []
-		var removed := []
-		for d in range(1,m.n+1):
-			if cleanup.regions[cell] & (1<<d): removed.append(d)
-		groups[key].append("%s (%s)" % [Lesson.cell(m,cell),Lesson.names(removed)])
-	for id in groups:
-		text += L.say("\n凑不出 %s，自动划掉 %s。","\nCannot make %s. Auto-remove %s.") % [m.group[id][0],Lesson.names(groups[id])]
-	if cleanup.lines:
-		text += L.say("\n行列去重，%s 自动划掉 %d。","\nTo avoid repeats, %s will lose %d.") % [Lesson.cells(m,cleanup.lines.keys()),s.result]
+	if s.has("cleanup"):
+		for part in Cleanup.sections(m,s): text += "\n"+part.summary
 	return text
 
 static func explanation(m,s: Dictionary) -> String:
@@ -96,8 +85,8 @@ static func explanation(m,s: Dictionary) -> String:
 			if s.source_cells.size()>1 and clue.ends_with("+"):
 				var known: Array = s.source_cells.filter(func(j): return j!=s.target)
 				var expr := clue.left(-1)+" − "+" − ".join(known.map(func(j): return str(m.state["values"][j])))
-				return L.say("%s 区域只剩 %s 没填。%s = %d，所以 %s 只能填 %d。","The %s cage has one gap at %s. %s = %d, so %s must be %d.") % [clue,at,expr,s.result,at,s.result]
-			return L.say("%s 只剩候选数 %d，只能填 %d。","%s has just one verified candidate left, %d. Enter %d.") % [at,s.result,s.result]
+				return L.say("%s = %d，所以 %s 只能填 %d。","%s = %d, so %s must be %d.") % [expr,s.result,at,s.result]
+			return L.say("%s 只剩一个候选数，填 %d。","%s has one candidate left. Enter %d.") % [at,s.result]
 		"cage_single":
 			var combos := Lesson.alternatives(s.rows,clue.right(1))
 			if combos.length()<=54:
@@ -125,7 +114,7 @@ static func explanation(m,s: Dictionary) -> String:
 	if not s.result: text += "\n"+L.say("划掉 ","Remove ")+edits(m,s)
 	return text
 
-static func marks(s: Dictionary) -> Dictionary:
+static func marks(s: Dictionary, m=null) -> Dictionary:
 	var f := s.duplicate()
 	f.confirmed = []
 	f.conflict = []
@@ -133,7 +122,9 @@ static func marks(s: Dictionary) -> Dictionary:
 	f.additions = {}
 	if s.technique=="correct": f.conflict = s.changes.keys()
 	elif s.technique in ["complete_notes","review_notes"]: f.additions = s.changes
-	elif s.result: f.focus_digits = {s.target:[s.result]}
+	elif s.result:
+		f.focus_digits = {s.target:[s.result]}
+		if m and s.has("cleanup"): f.cut = Cleanup.cuts(m,s.cleanup)
 	elif s.technique!="stalled":
 		f.cut = s.changes
 		if s.has("reserved"):
@@ -144,7 +135,7 @@ static func marks(s: Dictionary) -> Dictionary:
 
 static func frames(m,s: Dictionary) -> Array:
 	var pages := []
-	if s.technique in ["correct","review_notes","clean_notes","complete_notes","single","stalled"]:
+	if s.technique in ["correct","review_notes","clean_notes","complete_notes","stalled"]:
 		var text := describe(m,s)
 		if s.technique=="complete_notes": text += "\n"+L.say("补入 ","Add ")+edits(m,s)
 		return [{"text":text,"focus":marks(s)}]
@@ -171,6 +162,13 @@ static func frames(m,s: Dictionary) -> Array:
 				part.right_rows = s.left_rows
 				part.links = s.links.map(func(pair): return [pair[1],pair[0]])
 			pages.append_array(Lesson.frames(m,part))
-	else: pages = Lesson.frames(m,s)
-	pages.append({"text":describe(m,s),"focus":marks(s)})
+	elif s.technique not in ["single","line_single"]: pages = Lesson.frames(m,s)
+	pages.append({"text":explanation(m,s),"focus":marks(s)})
+	if s.has("cleanup"):
+		for part in Cleanup.sections(m,s):
+			var focus := marks(s)
+			focus.source_cells = part.cells
+			focus.cut = part.cut
+			focus.remove = true
+			pages.append({"title":part.title,"text":part.text,"focus":focus})
 	return pages

@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
     with ZipFile(draft) as archive:
         files = archive.namelist()
         assert not any(f.endswith((".gd",".py","bank.json")) or "/smoke_" in f for f in files)
-        for entry in ("hints/coach.gdc","hints/next_move.gdc","hints/move_text.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
+        for entry in ("hints/coach.gdc","hints/next_move.gdc","hints/move_text.gdc","hints/cleanup_text.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
             assert "assets/"+entry in files, entry
         for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc",
                       "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","ui/preferences.gdc","ui/note_strip.gdc","ui/credits.gdc","ui/prize.gdc",

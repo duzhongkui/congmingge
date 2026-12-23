@@ -187,8 +187,10 @@ func handscroll(top: int,end: int) -> void:
 		v.paint(xp,c.key)
 	v.caption(v.grade+"   "+v.grid,left,up+59,width,59,34,c.ink)
 	if v.timer: v.caption(v.timer,left,up+113,width,36,23,c.key)
-	v.shuffle(left,center-15,width,c.ink)
-	var start = v.start_button(left,center+dy-47,width,95,JADE,RICE,12,32)
+	# Use the preview frame's lower edge for both Start and Continue.
+	var button_top := y+side+6-95
+	v.shuffle(left,button_top-92,width,c.ink)
+	var start = v.start_button(left,button_top,width,95,JADE,RICE,12,32)
 	start.accessibility_name = start.text
 	var outline := Frame.new()
 	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE

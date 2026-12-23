@@ -131,6 +131,9 @@ func run() -> void:
 				by_meta("level",i).pressed.emit()
 				assert(ui.page=="home" and ui.data.home_size==i+3 and ui.data.games.is_empty())
 				assert(ui.home_board.end.y<height and ui.home_board.size.x>=270)
+				var start := button(ui.L.t("开始游戏"))
+				assert(start.get_rect().end.y==ui.home_board.end.y+6)
+				assert(button(ui.L.t("换一题")).get_rect().end.y<start.position.y)
 				for b in ui.panel.get_children():
 					if b is Button:
 						assert(b.position.x>=0 and b.position.y>=0 and b.position.x+b.size.x<=720 and b.position.y+b.size.y<=height)
@@ -148,6 +151,7 @@ func run() -> void:
 	ui.model.state.time = 72.0
 	ui.leave()
 	assert(ui.preview_key==old and ui.data.games.has(old))
+	assert(button("继续游戏").get_rect().end.y==ui.home_board.end.y+6)
 	await check_viewer()
 	button("换一题").pressed.emit()
 	assert(ui.preview_key!=old and ui.data.games.has(old))

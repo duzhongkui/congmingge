@@ -161,12 +161,12 @@ func move_card(s: Dictionary) -> void:
 	var m = h.model
 	var y: int = h.bottom_card(h.game_header("hint"),Lesson.NAMES[s.technique],"bulb",close)
 	h.board.mode = 2
-	h.board.focus_step = MoveText.marks(s)
+	h.board.focus_step = MoveText.marks(s,m)
 	h.board.show_removals = not h.board.focus_step.cut.is_empty()
 	var bottom: int = h.panel_height()-119
 	var end := bottom-8
 	var stalled: bool = s.technique=="stalled"
-	if s.technique not in ["correct","single","clean_notes","review_notes","line_single","stalled"]:
+	if s.has("cleanup") or s.technique not in ["correct","single","clean_notes","review_notes","line_single","stalled"]:
 		end -= 63
 		h.flat(L.say("查看详细推理","Explain this move"),167,end,385,58,why,"list",23,26)
 	h.reading(MoveText.describe(m,s),y+89,end-y-89)
@@ -202,7 +202,6 @@ func why() -> void:
 func render(index: int) -> void:
 	var s: Dictionary = h.proof[h.proof_index]
 	var title := L.t("回看") if reviewing else L.say("逐步讲解","Walkthrough")
-	title += " · "+L.t(Lesson.NAMES[s.technique])
 	# Build explanations against the saved board when revisiting a move.
 	if pages.is_empty():
 		var m = h.model
@@ -212,6 +211,7 @@ func render(index: int) -> void:
 		pages = MoveText.frames(m,s) if s.get("live",false) else Lesson.frames(m,s)
 	frame_index = clampi(index,0,pages.size()-1)
 	var f: Dictionary = pages[frame_index]
+	title += " · "+f.get("title",L.t(Lesson.NAMES[s.technique]))
 	if pages.size()>1: title += "  %d/%d" % [frame_index+1,pages.size()]
 	var more := frame_index+1<pages.size()
 	var y := card(title,1 if more else 2)

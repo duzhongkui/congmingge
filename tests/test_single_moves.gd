@@ -11,6 +11,7 @@ func _init() -> void:
 func snap(name_: String) -> void:
 	await process_frame
 	if not capture: return
+	if ui.page=="hint": ui.board.finish_marks()
 	RenderingServer.force_draw(false)
 	var path := ProjectSettings.globalize_path("res://../build/move-"+name_+("-en" if ui.L.english else "")+".png")
 	assert(view.get_texture().get_image().save_png(path)==OK)
@@ -135,6 +136,11 @@ func legend() -> void:
 	await snap("legend-look")
 	ui.show_hint(4)
 	assert("17 − 6 − 9 = 2" in MoveText.describe(ui.model,ui.proof[0]))
+	var gap := MoveText.frames(ui.model,ui.proof[0])
+	assert(gap.size()==3 and gap[2].focus.cut=={25:[3],34:[1]})
+	assert("同行的 H4、I4 不能再填 2" in gap[2].text)
+	assert("3 + 1 + 2 = 6" in gap[2].text and "3 + 2 + 1 = 6" in gap[2].text)
+	assert(MoveText.marks(ui.proof[0],ui.model).cut[34]==[2,1])
 	await snap("legend-gap")
 	ui.dev.run("move/cage")
 	m = ui.model
@@ -144,11 +150,33 @@ func legend() -> void:
 	ui.show_hint(4)
 	assert(move.cleanup.regions[23]==64 and move.cleanup.regions[26]==256,str(move.cleanup))
 	var body := MoveText.describe(m,move)
-	assert("F3 (6)" in body and "I3 (8)" in body)
+	assert(body.find("同行的 G2、H2、I2")>0 and body.find("13+")>body.find("同行"))
+	assert("G2 不能填 6，划掉 F3 的 6" in body and "I2 不能填 6，划掉 I3 的 8" in body,body)
+	assert(ui.board.focus_step.cut=={15:[6],16:[6],17:[6],23:[6],26:[8]})
 	assert(ui.dev.valid_save(ui.dev.saved()))
 	await snap("legend-linked")
 	var original: Array = m.state.notes.duplicate()
+	var hints: int = m.state.hints
+	var explain: Button
+	for control in ui.panel.get_children():
+		if control is Button and control.text=="查看详细推理": explain = control
+	assert(explain)
+	explain.pressed.emit()
+	assert(ui.coach.pages.size()==4 and not ui.board.focus_step.cut)
+	ui.coach.render(1)
+	assert(ui.board.focus_step.cut=={15:[6],16:[6],17:[6]})
+	assert("C2 填 6 后" in ui.coach.pages[1].text)
+	await snap("cleanup-lines")
+	ui.coach.render(2)
+	assert("F2 + G2 + F3 = 1 + 6 + 6 = 13" in ui.coach.pages[2].text)
+	assert(ui.board.focus_step.cut=={23:[6]} and 15 in ui.board.coordinate_links)
+	await snap("cleanup-plus")
+	ui.coach.render(3)
+	assert(ui.board.focus_step.cut=={26:[8]} and "I3 − I2 = 8 − 6 = 2" in ui.coach.pages[3].text)
+	assert(m.state.hints==hints and m.state.notes==original and not m.state.past)
+	await snap("cleanup-subtract")
 	ui.apply_hint()
+	assert(m.state.hints==hints and m.state.past.size()==1)
 	for i in m.answer.size():
 		if i==11: continue
 		assert((original[i] ^ m.state.notes[i])==(move.cleanup.regions.get(i,0) | move.cleanup.lines.get(i,0)))
@@ -162,6 +190,10 @@ func legend() -> void:
 		var info: Dictionary = ui.proof[0].get("cleanup",{"lines":{},"regions":{}})
 		assert(info.lines.is_empty()!=switches[0])
 		assert(info.regions.is_empty()!=switches[1])
+		var text := MoveText.describe(m,ui.proof[0])
+		assert(("自动划掉" in text)==switches[0] and ("划掉 F3" in text)==switches[1])
+		var frames := MoveText.frames(m,ui.proof[0])
+		assert(frames.size()==1+int(switches[0])+2*int(switches[1]))
 		ui.apply_hint()
 		assert(bool(m.state.notes[15]&64)!=switches[0])
 		assert(bool(m.state.notes[23]&64)!=switches[1])
@@ -193,6 +225,34 @@ func legend() -> void:
 		m.selected = i
 		m.enter(m.answer[i],true)
 	assert(m.state.notes[23]&64 and not (m.state.automatic[23]&64))
+
+func cleanup_examples() -> void:
+	# A1 takes 2. B1 cannot repeat it, so B2 loses the matching note.
+	# Isolate each operation while leaving other legal arrangements available.
+	for example in [["7+",5,"B1 + B2 = 2 + 5 = 7"],["6×",3,"B1 × B2 = 2 × 3 = 6"],["2÷",4,"B2 ÷ B1 = 4 ÷ 2 = 2"]]:
+		var m = ui.RoundModel.new([range(25),[[example[0],[1,6]]]])
+		m.auto_notes()
+		var s := {"technique":"single","target":0,"result":2,"source_cells":[0],"changes":{0:[2]},"live":true}
+		s.cleanup = m.cleanup_after(0,2,true,true)
+		assert(s.cleanup.lines=={1:4} and s.cleanup.regions.get(6,0)&(1<<example[1]),str(s))
+		var before: Array = m.snapshot()
+		for en in [true,false]:
+			ui.L.english = en
+			var parts := MoveText.Cleanup.sections(m,s)
+			assert(parts.size()==2 and example[2] in parts[1].text,str(parts))
+			assert("B1" in parts[0].text and "B1" in parts[1].summary)
+			assert(m.snapshot()==before)
+	# A previously removed digit is never presented as a new cleanup.
+	ui.dev.run("move/cage")
+	var board = ui.model
+	board.dismiss(23,[6])
+	board.dismiss(15,[6])
+	ui.hint()
+	ui.show_hint(4)
+	var step: Dictionary = ui.proof[0]
+	assert(not step.cleanup.lines.has(15) and not step.cleanup.regions.has(23))
+	assert("F3" not in MoveText.describe(board,step))
+	ui.coach.close()
 
 func selected_notes() -> void:
 	# The first candidate in E2 survives. The second contradicts F1.
@@ -308,6 +368,7 @@ func run() -> void:
 	ui.dev.open(false)
 	ui.dev.hidden_until = Time.get_ticks_msec()+90000
 	await legend()
+	cleanup_examples()
 	selected_notes()
 	manual()
 	chains()
