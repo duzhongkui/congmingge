@@ -15,7 +15,7 @@ func fresh(day: String="",intro:=true,keep_skin:=false) -> void:
 	h.dev.date = day
 	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
 	# Keep comparison controls stable while resetting game and progression data.
-	for pref in ["music","sound","music_volume","sound_volume","appearance","focus","region","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
+	for pref in ["music","sound","ambience","ambient_volume","music_volume","sound_volume","south_score","appearance","focus","region","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
 		if h.data.has(pref): data[pref] = h.data[pref]
 	var skin: String = h.skins.id
 	h.reload_profile(data)
@@ -147,20 +147,22 @@ func finish_flow(kind: String) -> void:
 		"replay": complete(id,0)
 		"badge": records(4)
 		"level","unlock":
-			var goal: int = 10 if kind=="unlock" else 2
+			var goal: int = 12 if kind=="unlock" else 2
 			h.growth.p.xp = h.growth.required_xp(goal)-1
 			h.growth.update_level()
+			h.data.completed = 1
+			h.skins.unlock(false)
 		"daily_last": id = h.daily_id(h.today())
 	h.growth.notices.clear()
 	launch_board(id,"last")
 
 func themes(kind: String) -> void:
 	fresh()
-	var level: int = {"default":1,"new":10,"some":20,"all":100}[kind]
+	var level: int = {"default":1,"new":1,"some":12,"all":100}[kind]
+	h.data.completed = int(kind!="default")
 	h.growth.p.xp = h.growth.required_xp(level)
 	h.growth.evaluate()
-	h.skins.unlock()
-	if kind!="new": h.growth.p.new_themes.clear()
+	h.skins.unlock(kind=="new")
 	h.growth.notices.clear()
 	h.open_themes()
 
@@ -193,7 +195,8 @@ func badge_case(kind: String) -> void:
 			if h.growth.p.pins.size()<3: h.growth.p.pins.append(a.id)
 		h.growth.p.xp = h.growth.required_xp(100)
 		h.growth.update_level()
-		h.skins.unlock()
+		h.data.completed = 1
+		h.skins.unlock(false)
 	h.growth.evaluate()
 	h.growth.notices.clear()
 	if pending:
@@ -239,10 +242,101 @@ func journeys() -> void:
 	h.growth.notices.clear()
 	launch_board(SAMPLE,"last")
 
+func preview_arrival(arg: String) -> void:
+	fresh()
+	h.skins.apply("cafe")
+	if arg=="first":
+		launch_board(SAMPLE,"last")
+		h.input_digit(h.model.answer[h.model.selected])
+		return
+	var g = h.growth
+	var goal: String = arg if arg in h.Kit.IDS else "handheld"
+	if arg=="near": goal = "north"
+	var xp: int = g.required_xp(h.Kit.META[goal][5])
+	g.p.xp = maxi(0,xp-1)
+	g.update_level()
+	h.data.completed = int(goal!="handheld" or arg in ["month","year"])
+	h.skins.unlock(false)
+	if arg in ["month","year","batch"]:
+		var year: String = h.today().left(4)
+		var month: String = h.today().left(7)
+		if arg=="year":
+			for i in range(1,12):
+				var past := year+"-%02d" % i
+				mark_days(past,g.month_size(past))
+			g.p.pending_collect.clear()
+			g.p.new_backdrops.clear()
+			month = year+"-12"
+		mark_days(month,g.month_size(month))
+		if arg=="year": g.seen_collectible(month)
+	if arg!="near":
+		h.data.completed = 1
+		g.p.xp = xp
+		g.update_level()
+		h.skins.unlock()
+	if arg=="still": h.data.effects_strength = 0.0
+	g.notices.clear()
+	h.home()
+
+func note_protection() -> void:
+	var id := "4-4/203"
+	var m = round_for(id)
+	# Row one: handwritten, reduced automatic, deliberately empty, untouched.
+	m.pencil = true
+	m.selected = 0
+	m.enter(1,true)
+	m.enter(3,true)
+	var masks: Array = m.candidates()
+	for i in [1,2,4]:
+		m.state.notes[i] = masks[i]
+		m.state.automatic[i] = masks[i]
+	m.selected = 1
+	m.enter(2,true)
+	m.selected = 2
+	m.enter(0,true)
+	m.pencil = false
+	m.selected = 0
+	m.state.past.clear()
+	install(id,m)
+	m.state.pencil_used = true
+	h.start(id)
+	h.refresh(L.say("点自动笔记，首行前三格应保持原样，第四格会补齐。","Tap Auto notes. Only the last cell in row one should fill."))
+
+func preview_notes(arg: String) -> void:
+	fresh()
+	if arg=="protect":
+		note_protection()
+		return
+	h.start("4-2/148" if arg=="pair" else (SAMPLE if arg=="cross" else "4-4/203"))
+	if arg=="hand":
+		h.pick(0)
+		h.toggle_pen()
+		h.input_digit(1)
+		h.input_digit(3)
+	h.hint()
+	h.show_hint(3,int(arg=="cross"))
+	if arg in ["sum","hand"]: h.coach.render(1)
+
 func run(id: String) -> void:
 	var kind := id.get_slice("/",0)
 	var arg := id.get_slice("/",1)
 	match kind:
+		"effects": h.dev.ui.effects()
+		"arrival": preview_arrival(arg)
+		"solid":
+			fresh()
+			h.skins.owned[arg] = true
+			h.skins.apply(arg)
+			h.start(SAMPLE)
+			h.pick(15)
+		"notes": preview_notes(arg)
+		"song":
+			fresh()
+			h.skins.owned.south = true
+			h.skins.apply("south")
+			if h.data.music_volume<=0: h.data.music_volume = 0.40
+			h.settings()
+			h.preferences.preview_song("whisper")
 		"first","skipped","interrupted":
 			fresh("",kind=="skipped")
 			h.dev.show_bounds = true

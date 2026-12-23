@@ -52,6 +52,8 @@ func valid(profile: Dictionary) -> bool:
 	if not integer(profile.get("home_layout"),0,7) or not integer(profile.get("coast_layout",0),0,4): return false
 	for name in ["note_scale","line_scale","effects_strength","buzz_strength","music_volume","sound_volume"]:
 		if not number(profile.get(name),3.0): return false
+	if not profile.get("ambience",true) is bool or not number(profile.get("ambient_volume",0.4),1.0): return false
+	if profile.get("south_score","auto") not in h.music.SCORES: return false
 	if profile.last and not valid_key(profile.last): return false
 	for side in profile.by_size:
 		var key = profile.by_size[side]
@@ -100,6 +102,12 @@ func valid_growth(p: Dictionary) -> bool:
 	for name in ["owned","new_themes"]:
 		for key in p[name]:
 			if key not in h.Kit.IDS+h.Kit.RETIRED or not p[name][key] is bool: return false
+	if not p.get("last_collect","") is String: return false
+	if not p.get("new_backdrops",{}) is Dictionary or not strings(p.get("pending_collect",[])): return false
+	for id in p.get("new_backdrops",{}):
+		if not calendar_period(id,true) or not p.calendar_awards.has(id): return false
+	for id in p.get("pending_collect",[]):
+		if not (p.owned.has(id) and p.new_themes.has(id) or p.get("new_backdrops",{}).has(id)): return false
 	if not p.get("unread",{}) is Dictionary: return false
 	for id in p.get("unread",{}):
 		if not p.earned.has(id): return false
@@ -183,10 +191,17 @@ static func review(record,n: int) -> bool:
 			if not integer(i,0,n*n-1 if name=="source_cells" else n): return false
 	return true
 
+static func edited_notes(cells, n: int) -> bool:
+	if not cells is Dictionary: return false
+	for i in cells:
+		if not integer(i,0,n*n-1) or not cells[i] is bool or not cells[i]: return false
+	return true
+
 static func valid_board(s: Dictionary,n: int) -> bool:
 	var mask := (1<<(n+1))-1
 	if not digits(s.get("values"),n,n) or not digits(s.get("notes"),n,mask): return false
 	if s.has("automatic") and not digits(s.automatic,n,mask): return false
+	if not edited_notes(s.get("edited_notes",{}),n): return false
 	if not integer(s.get("errors")) or not integer(s.get("hints")) or not number(s.get("time")): return false
 	if not integer(s.get("cursor",0),0,n*n-1) or not s.get("pencil",false) is bool: return false
 	for name in ["teaching","depth","inputs","recent"]:
@@ -201,9 +216,10 @@ static func valid_board(s: Dictionary,n: int) -> bool:
 	for history in ["past","future"]:
 		if not s.get(history) is Array: return false
 		for snapshot in s[history]:
-			if not snapshot is Array or snapshot.size()<3 or snapshot.size()>7: return false
+			if not snapshot is Array or snapshot.size()<3 or snapshot.size()>8: return false
 			if not digits(snapshot[0],n,n) or not digits(snapshot[1],n,mask): return false
 			if not integer(snapshot[2],0,n*n-1): return false
 			if snapshot.size()>3 and not digits(snapshot[3],n,mask): return false
+			if snapshot.size()>7 and not edited_notes(snapshot[7],n): return false
 			if not annotations(n,snapshot[4] if snapshot.size()>4 else {},snapshot[5] if snapshot.size()>5 else {},snapshot[6] if snapshot.size()>6 else {}): return false
 	return true

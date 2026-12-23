@@ -41,10 +41,13 @@ func lab_check():
 		if s.technique=="joint": assert(s.has("left_rows") and s.has("right_rows"))
 		if s.technique=="lookup": assert(s.why==ui.L.t("预设推理上限为零，用于测试答案兜底。"))
 		audit()
-		button("为什么？").pressed.emit()
-		assert(coach.pages.size()>=2)
+		assert(coach.frame_index==0 and coach.pages.size()>=1)
 		for k in coach.pages.size():
-			coach.render(k)
+			if k:
+				var next = button("下一步")
+				if not next: next = button("继续讲解")
+				next.pressed.emit()
+				assert(coach.frame_index==k)
 			audit()
 		coach.back_to_step()
 		assert(lab.matches(ui.proof[ui.proof_index]))
@@ -58,6 +61,8 @@ func lab_check():
 		lab.switch_mode()
 		ui.hint()
 		assert(coach.stage==1)
+		button("定位错格" if ui.proof[0].technique=="correct" else ui.L.say("逐步讲解","Walk me through")).pressed.emit()
+		assert(coach.stage==3 and coach.frame_index==0)
 		coach.close()
 		lab.switch_mode()
 		if j%4==0: await process_frame
@@ -226,7 +231,8 @@ func cross_theme_resume():
 	copy.previous_preview()
 	assert(copy.preview_key==first and copy.return_game==puzzle)
 	for k in ["orbit","handheld","cafe"]:
-		copy.skins.apply(k)
+		copy.skins.owned[k] = true
+		assert(copy.skins.apply(k))
 		copy.settings()
 		copy.surprise()
 		assert(not copy.panel.has_node("Surprise"))

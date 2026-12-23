@@ -11,16 +11,27 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 ENGINE = os.environ.get("GODOT_BIN", r"E:\DevTools\Godot\Godot_v4.8-stable_win64_console.exe")
+JIANGNAN_TESTS = ("jiangnan", "south_audio", "south_keepsakes", "river_swim", "screen_edges")
 SUITES = {
-    "ui": ("experience", "dev", "play", "themes", "sky", "hub"),
-    "hints": ("lessons", "play", "growth"),
+    "ui": ("experience", "dev", "play", "themes", "collectibles", "sky", "hub", "credits", *JIANGNAN_TESTS),
+    "jiangnan": JIANGNAN_TESTS,
+    "hints": ("notes", "lessons", "hint_text", "hint_board", "play", "growth"),
     "growth": ("growth", "hub", "lessons"),
     "rules": ("round", "reasoner"),
 }
 MARKERS = {
     "experience": "PASS in-game guide", "dev": "DEV & backups OK", "play": "PASS bilingual play", "themes": "PASS themes", "sky": "PASS fixed levels",
+    "notes": "PASS Protected notes",
+    "collectibles": "PASS Collectibles",
     "hub": "PASS hub", "growth": "PASS 100 achievements", "round": "PASS 5300",
     "lessons": "PASS 32 bilingual lessons", "reasoner": "PASS reordered play 5300",
+    "hint_text": "PASS Hint text", "hint_board": "PASS Hint coordinates",
+    "jiangnan": "PASS Jiangnan scroll",
+    "credits": "PASS Credits",
+    "river_swim": "PASS River swim",
+    "screen_edges": "PASS Safe edges and artwork proportions",
+    "south_audio": "PASS Jiangnan score, ambient loops, settings, time and playback",
+    "south_keepsakes": "PASS Jiangnan journal and four keepsake families",
 }
 RULES = ("game/bank.json", "game/round.gd", "game/reasoner.gd", "game/locale.gd")
 INDEX = ("game/order.json", "game/data/skills.json", "build/quality.json",
@@ -47,6 +58,8 @@ def main():
     parser.add_argument("--force", action="store_true", help="Ignore matching local verification records")
     args = parser.parse_args()
     BUILD.mkdir(exist_ok=True)
+    if args.suite in ("all", "ui"):
+        subprocess.run([sys.executable, str(ROOT/"tools/asset_inventory.py"), "--check"], check=True)
     log = BUILD / "verification.json"
     cache = json.loads(log.read_text(encoding="utf8")) if log.exists() else {}
     version = subprocess.check_output([ENGINE, "--version"], text=True).strip()

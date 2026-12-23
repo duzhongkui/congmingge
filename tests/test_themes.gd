@@ -22,7 +22,7 @@ func run() -> void:
 	for idx in [1,2,0]:
 		trial.filter_by(idx)
 		var sc = ui.panel.find_children("*","ScrollContainer",false,false)[0]
-		assert(sc.get_child(0).get_child_count()==[7,3,4][idx])
+		assert(sc.get_child(0).get_child_count()==[7,1,6][idx])
 	for k in Kit.IDS:
 		trial.try_skin(k)
 		assert(ui.page=="peek" and ui.colors.id==k)
@@ -67,6 +67,17 @@ func run() -> void:
 		assert(light.id==night.id and night.night and night.dark)
 		assert(night.note.get_luminance()>night.card.get_luminance())
 		assert(night.ink.get_luminance()>night.note.get_luminance())
+	ui.skins.owned.orbit = true
+	trial.try_skin("handheld")
+	trial.change_scene(trial.PLAY)
+	trial.use_size(4)
+	var cell: int = trial.demo.state["values"].find(0)
+	trial.demo.state["values"] = trial.demo.answer.duplicate()
+	trial.demo.state["values"][cell] = 0
+	trial.pick(cell)
+	trial.enter(trial.demo.answer[cell])
+	assert(ui.page=="preview_end" and ui.victory.grid.model.n==4 and not ui.skins.owned.has("handheld"))
+	assert(ui.data.completed==0 and not g.p.pending_collect)
 	trial.try_skin("orbit")
 	trial.apply_preview()
 	assert(ui.page=="home" and ui.skins.current()=="orbit")
@@ -89,7 +100,7 @@ func run() -> void:
 		var limit = Kit.META[k][5]
 		for value in [limit-1,limit]:
 			if key=="level": g.level=value
-			else: g.p.stats[key]=value
+			else: g.data.completed=value
 			kit.unlock()
 			assert(kit.owned.has(k)==(value==limit))
 		g.level=1

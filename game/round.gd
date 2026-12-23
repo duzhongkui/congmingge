@@ -38,6 +38,7 @@ func _init(puzzle: Array, saved: Dictionary = {}) -> void:
 	selected = clampi(state.get("cursor",maxi(0,state["values"].find(0))),0,n*n-1)
 	pencil = state.get("pencil",false)
 	state.merge({"excluded":{},"strikes":{},"premises":{}})
+	if not state.has("edited_notes"): state.edited_notes = handwritten_cells()
 	rebuild_filter()
 
 func remember() -> void:
@@ -141,8 +142,15 @@ func conflicts(mode: int) -> Dictionary:
 			for i in cage[1]: bad[i] = true
 	return bad
 
+# Older saves and undo entries only recorded the origin of remaining digits.
+func handwritten_cells() -> Dictionary:
+	var cells := {}
+	for i in n*n:
+		if state.notes[i] & ~state.automatic[i]: cells[i] = true
+	return cells
+
 func snapshot() -> Array:
-	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate()]
+	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate(),state.edited_notes.duplicate()]
 
 func record(before: Array) -> void:
 	if before == snapshot(): return
@@ -164,6 +172,7 @@ func history(undo: bool) -> void:
 	state.excluded = item[4] if item.size()>4 else {}
 	state.strikes = item[5] if item.size()>5 else {}
 	state.premises = item[6] if item.size()>6 else {}
+	state.edited_notes = item[7] if item.size()>7 else handwritten_cells()
 	rebuild_filter()
 
 func enter(d: int, clean: bool) -> void:
@@ -172,6 +181,7 @@ func enter(d: int, clean: bool) -> void:
 	var v: Array = state["values"]
 	if pencil and d:
 		if not v[selected]:
+			state.edited_notes[selected] = true
 			state.notes[selected] ^= 1 << d
 			state.automatic[selected] &= ~(1 << d)
 			if state.excluded.has(selected): state.excluded[selected] &= ~(1<<d)
@@ -179,6 +189,10 @@ func enter(d: int, clean: bool) -> void:
 	else:
 		if d and d != v[selected] and d != answer[selected]: state.errors += 1
 		if v[selected]!=d: invalidate(selected)
+		if d:
+			state.edited_notes.erase(selected)
+		elif not v[selected] and state.notes[selected]:
+			state.edited_notes[selected] = true
 		v[selected] = d
 		state.notes[selected] = 0
 		state.automatic[selected] = 0
@@ -265,18 +279,30 @@ func candidates() -> Array:
 				if not state["values"][i]: masks[i] |= 1 << row[k]
 	return masks
 
-func auto_notes() -> void:
+# Protection belongs to the cell, even after its last note was erased.
+# Keep per-digit provenance separately for "Clear auto notes".
+func auto_notes(rebuild:=false) -> Dictionary:
 	var before := snapshot()
 	var masks := candidates()
+	var updated := 0
+	var kept := 0
 	for i in n*n:
-		masks[i] &= ~int(state.excluded.get(i,0))
-		var manual: int = state.notes[i] & ~state.automatic[i]
-		state.automatic[i] = masks[i] & ~manual
-		state.notes[i] = manual | masks[i]
+		if state["values"][i]: continue
+		var edited: bool = state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0
+		if edited and not rebuild:
+			kept += 1
+			continue
+		var bits: int = masks[i] & ~int(state.excluded.get(i,0))
+		if edited or state.notes[i]!=bits: updated += 1
+		state.automatic[i] = bits
+		state.notes[i] = bits
+	if rebuild: state.edited_notes.clear()
 	record(before)
+	return {"updated":updated,"kept":kept}
 
 func clear_notes(all_notes: bool) -> void:
 	var before := snapshot()
+	if all_notes: state.edited_notes.clear()
 	for i in n*n:
 		state.notes[i] = 0 if all_notes else state.notes[i] & ~state.automatic[i]
 		state.automatic[i] = 0

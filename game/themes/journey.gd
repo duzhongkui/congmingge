@@ -20,7 +20,7 @@ func _init(k: String,m: int,hour: int,night: bool,speed: float,final: bool) -> v
 	legend = final
 	pet = load("res://themes/art/journeys/"+kind+".svg")
 	mist = Color.TRANSPARENT
-	if kind in ["south","north"]:
+	if kind=="north":
 		if night or hour<5 or hour>=19: mist = Color("0b1644",0.43)
 		elif hour<8: mist = Color("ffe9bf",0.24)
 		elif hour>=16: mist = Color("ff7946",0.24)
@@ -56,49 +56,30 @@ func _draw() -> void:
 	var dt := clock-tap
 	var pulse := sin(PI*clampf(dt/0.92,0,1))*strength
 	var at := Vector2(481,315)
-	if kind=="south" or kind=="north":
+	if kind=="north":
 		var dark := mist.a>0.4
 		var snow := month in [12,1,2]
 		for i in 4:
 			var b := Vector2(fposmod(140+51*i+t*23,810)-40,116+17*sin(t+i))
-			bird(b,1.1 if i==0 else 0.61,Color("342e34") if kind=="north" and not snow else Color("fffef2"))
+			bird(b,1.1 if i==0 else 0.61,Color("342e34") if not snow else Color("fffef2"))
 		for i in (45 if dark else 4):
 			var point := Vector2(fposmod(73*i+t*4,750),25+posmod(i*41,136))
 			draw_circle(point,1.4+sin(t+i)*0.65,Color("fffada",0.83))
-		if kind=="south":
-			for i in 24:
-				var p := Vector2(fposmod(i*67+t*7,729),275+i%9*15)
-				draw_line(p,p+Vector2.RIGHT*(10+7*sin(t+i)),Color(1,0.97,0.85,0.64),1.7,true)
-			var x := fposmod(t*12+146,920)-100
-			draw_colored_polygon([Vector2(x-46,320),Vector2(x+46,320),Vector2(x+27,330),Vector2(x-36,330)],Color("543638"))
-			draw_arc(Vector2(x,320),22,PI,TAU,24,Color("9d6031"),13,true)
-			if dark:
-				for i in 8: draw_circle(Vector2(451+i*32,233+6*cos(i)),4,Color("ffcb67"))
-			if target.y>233 and dt<2.6:
-				var f := sin(PI*dt/2.6)
-				at = at.lerp(target.clamp(Vector2(125,225),Vector2(602,348)),f*strength)
-				draw_arc(target,24+dt*43,0,TAU,50,Color(1,1,1,1-dt/2.6),3,true)
-		else:
-			at.y += sin(t*2)*2
-			if legend: at.y -= 12*absf(sin(2*t))
-			if clock-herd<5:
-				for i in 5:
-					var q := Vector2(810-210*(clock-herd)+i*74,268+sin(12*t+i)*6+i*7)
-					draw_texture_rect(pet,Rect2(q,Vector2(74,59)),false)
-			if dark:
-				for i in 11:
-					draw_circle(Vector2(218+sin(4*t+i)*7,338-i*2-sin(5*t+i)*4),9-i*0.6,Color("ffae43",0.6))
+		at.y += sin(t*2)*2
+		if legend: at.y -= 12*absf(sin(2*t))
+		if clock-herd<5:
+			for i in 5:
+				var q := Vector2(810-210*(clock-herd)+i*74,268+sin(12*t+i)*6+i*7)
+				draw_texture_rect(pet,Rect2(q,Vector2(74,59)),false)
+		if dark:
+			for i in 11:
+				draw_circle(Vector2(218+sin(4*t+i)*7,338-i*2-sin(5*t+i)*4),9-i*0.6,Color("ffae43",0.6))
 		for i in 30:
 			var p := Vector2(fposmod(i*108.3+sin(t+i)*24+t*9,720),fposmod(i*49.7+t*(15+i%11),452))
 			if snow: draw_circle(p,1+i%3,Color("fffef0"))
-			elif kind=="north":
+			else:
 				p.y = 380+i%7*10
 				draw_line(p,p+Vector2(6*sin(2*t+i),-10),Color("ffd880"),2,true)
-			else:
-				draw_set_transform(p*unit,i+t,unit)
-				var tint := Color("ffd1da") if month<6 else Color("b6dd79") if month<9 else Color("ffbe52")
-				oval(Vector2.ZERO,Vector2(5,2.6),tint)
-			draw_set_transform(Vector2.ZERO,0,unit)
 	elif kind=="abyss":
 		at = Vector2(370+35*sin(t*0.54),263+14*cos(t))
 		for i in 38:
@@ -130,14 +111,14 @@ func _draw() -> void:
 	var turn := -pulse*0.18 if target.x<at.x else pulse*0.14
 	if kind=="north" and legend: turn+=absf(sin(t*2))*0.13
 	at.y -= pulse*32
-	draw_set_transform(at*unit,turn+nod,unit)
+	draw_set_transform(at*unit,turn+nod,Vector2.ONE*unit.x)
 	if kind!="abyss": oval(Vector2(1,side*0.34),Vector2(side*0.41,13),Color("162744",0.28))
 	draw_texture_rect(pet,Rect2(-side*.5,-side*.4,side,side*.8),false)
 	draw_set_transform(Vector2.ZERO,0,unit)
 	if dt<1.25 and strength>0:
 		for i in 16:
 			var pos := target+Vector2.from_angle(i*2.4)*(21+i*5)*dt*2+Vector2.DOWN*dt*(130*dt-102)
-			draw_circle(pos,3+i%4,Color(Color("ffafbf" if kind=="south" else "fff2a7"),1-dt/1.25))
+			draw_circle(pos,3+i%4,Color(Color("fff2a7"),1-dt/1.25))
 	draw_set_transform(Vector2.ZERO)
 
 func oval(center: Vector2,radii: Vector2,tint: Color) -> void:

@@ -7,6 +7,14 @@ const PAGES := [
 var year := 0
 var month := 1
 const CASES := {
+	"effects":["本次更新 · 效果预览","What’s new · Preview"],
+	"arrival/month":["月度背景","Monthly"],"arrival/year":["年度背景","Annual"],
+	"arrival/batch":["同时解锁","Multiple"],"arrival/still":["关闭动效","No motion"],
+	"arrival/near":["临近解锁","Almost there"],"arrival/first":["首胜结算","First win"],
+	"notes/protect":["笔记保护测试","Note protection"],
+	"notes/sum":["空盘求和","Empty grid"],"notes/hand":["手写笔记","Handwritten"],
+	"notes/pair":["隐性数对","Hidden pair"],"notes/cross":["跨区域","Cross-cage"],
+	"song/whisper":["试听《枕水轻吟》","Canal Lullaby"],
 	"rewards":["等级奖励验证","Test rewards"],
 	"journeys":["山河万里 · 最后一格","Two landscapes · last blank"],
 	"month/full":["解锁所选月","Full month"],"month/last":["所选月差一天","Last day"],
@@ -48,11 +56,14 @@ func _init(host) -> void:
 
 func valid_id(id: String) -> bool:
 	if CASES.has(id): return true
+	if id.get_slice("/",0)=="solid" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS
+	if id.get_slice("/",0)=="arrival" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS.slice(1)
 	for count in COUNTS:
 		if id in ["stats/"+str(count),"history/"+str(count)]: return true
 	return false
 
 func title(id: String) -> String:
+	if id.get_slice("/",0) in ["solid","arrival"] and id.get_slice("/",1) in h.Kit.IDS: return h.Kit.title(id.get_slice("/",1))
 	if CASES.has(id): return CASES[id][int(L.english)]
 	if id.begins_with("stats/"): return L.say("统计 ","Stats ")+id.get_slice("/",1)
 	if id.begins_with("history/"): return L.say("战绩 ","History ")+id.get_slice("/",1)
@@ -126,7 +137,30 @@ func pin(id: String) -> void:
 	h.dev.favorite(id)
 	render()
 
+func effects() -> void:
+	h.screen("dev")
+	h.panel.set_meta("effects_menu",true)
+	h.heading(title("effects"),h.dev.center)
+	body = Control.new()
+	body.size = Vector2(648,1160)
+	body.position = Vector2(34,90)
+	h.panel.add_child(body)
+	y = 0
+	label(L.say("同题对比 · 纯色选格","Solid fill · same board"))
+	cases(["solid/cafe","solid/handheld","solid/north","solid/arcana"])
+	cases(["solid/abyss","solid/orbit","solid/south"])
+	label(L.say("回首页 · 解锁动画","Home · new collectibles"))
+	cases(["arrival/handheld","arrival/north","arrival/arcana"])
+	cases(["arrival/abyss","arrival/orbit","arrival/south"])
+	cases(["arrival/month","arrival/year","arrival/batch","arrival/still"])
+	cases(["arrival/first","arrival/near","theme/all"])
+	label(L.say("提示候选数 · 直接看关键步骤","Hints · jump to the key step"))
+	cases(["notes/sum","notes/hand","notes/pair","notes/cross"])
+	cases(["notes/protect","song/whisper","rewards"])
+	label(L.say("点 DEV 可重播或返回效果预览，退出调试恢复正式进度。","Tap DEV to replay or pick a preview. Exit restores your save."),104,23)
+
 func quick() -> void:
+	cases(["effects","notes/protect"],0)
 	cases(["first","compare"],0)
 	cases(["last","multiple"])
 	cases(["rewards","theme/all"])
@@ -161,7 +195,7 @@ func counts(prefix: String) -> void:
 	controls(COUNTS.map(func(n): return str(n)),COUNTS.map(func(n): return h.dev.run.bind(prefix+"/"+str(n))))
 
 func board() -> void:
-	cases(["compare","dense"],0)
+	cases(["compare","dense","notes/protect"],0)
 	for id in ["4-0/0","6-4/63","9-5/40"]:
 		var side: String = id[0]+"×"+id[0]
 		controls([side+" · "+L.say("空盘","Empty"),side+" · "+L.say("密集笔记","Notes")],[compare.bind(id,"empty"),compare.bind(id,"notes")])

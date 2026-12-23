@@ -1,4 +1,4 @@
-"""Render original 48-bar pieces and two synchronized layers per theme.
+"""Render original 160-second pieces and two synchronized layers per theme.
 Run with NumPy, SciPy and SoundFile. No instrument libraries or sample inputs.
 """
 from pathlib import Path
@@ -75,6 +75,13 @@ def store(path, samples, rate, **kwargs):
 
 
 def render(theme):
+    if theme == "south":
+        if __package__:
+            from . import compose_south, compose_whisper
+        else:
+            import compose_south, compose_whisper
+        compose_whisper.render(OUT, store)
+        return compose_south.render(OUT, store)
     rng = np.random.default_rng(94201)
     parts = np.zeros((2, LENGTH, 2), dtype='float32')
     space = theme == 'orbit'
@@ -91,7 +98,6 @@ def render(theme):
             parts[part,:len(x)-n] += x[n:]
 
     scores = {
-        "south": ("flute","lute",[62,65,69,72,69,67,65,60],[38,41,36,34]),
         "north": ("bow","guitar",[57,64,62,69,67,64,62,60],[33,41,36,31]),
         "abyss": ("piano","pad",[76,71,69,64,72,67,64,59],[33,36,40,31]),
         "arcana": ("bell","piano",[74,77,81,76,79,74,72,69],[38,34,36,33])

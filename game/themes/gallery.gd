@@ -2,6 +2,7 @@ extends RefCounted
 
 const Kit = preload("res://themes/collection.gd")
 const L = preload("res://locale.gd")
+const South = preload("res://themes/jiangnan.gd")
 const RoundModel = preload("res://round.gd")
 const SAMPLES := {4:["4-3",169],6:["6-4",63],9:["9-5",40]}
 enum { HOME, PLAY, FINISH }
@@ -25,12 +26,37 @@ func _init(host, collection) -> void:
 	h = host
 	kit = collection
 
-func open(back_to: Callable) -> void:
+func open(back_to: Callable,focus_new:=false) -> void:
 	ret = back_to
 	direct = false
 	tab = 0
 	scroll = 0
+	if focus_new:
+		var target: String = h.growth.p.get("last_collect","")
+		if not h.growth.p.new_themes.has(target) and not h.growth.p.new_backdrops.has(target):
+			if h.growth.p.new_themes: target = h.growth.p.new_themes.keys().back()
+			elif h.growth.p.new_backdrops: target = h.growth.p.new_backdrops.keys().back()
+			else: target = ""
+		if target:
+			if target in Kit.IDS: try_skin(target)
+			else: h.hub.preview_backdrop(target,show_backgrounds.bind(target))
+			return
 	show_list()
+
+func show_backgrounds(target: String="") -> void:
+	if not target and h.growth.p.new_backdrops: target = h.growth.p.new_backdrops.keys().back()
+	var row := 6 if target.length()==4 else maxi(0,(int(target.right(2))-1)/2)
+	h.hub.backgrounds(ret,int(target.left(4)),row*250,true)
+
+func collection_tabs(backgrounds: bool) -> void:
+	for i in 2:
+		var selected := backgrounds==(i==1)
+		var x := 37+326*i
+		var title := L.t("主题馆") if i==0 else L.say("我的背景","Backdrops")
+		var b = h.btn(title,x,93,319,show_list if i==0 else show_backgrounds,65,selected,26)
+		if selected: b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not (h.growth.p.new_themes if i==0 else h.growth.p.new_backdrops).is_empty():
+			h.sheet(x+284,108,14,14,7,0,Color("ffb738"))
 
 func reward(k: String, back_to: Callable) -> void:
 	ret = back_to
@@ -60,12 +86,12 @@ func show_list() -> void:
 	grid = null
 	demo = null
 	samples.clear()
-	h.heading("主题馆",back)
-	h.flat(L.say("我的背景","Backdrops"),514,5,183,78,h.hub.backgrounds.bind(show_list),"",25)
-	tabs(["全部","已解锁","未解锁"],91,tab,filter_by)
+	h.heading(L.say("我的装扮","My collection"),back)
+	collection_tabs(false)
+	tabs(["全部","已解锁","未解锁"],165,tab,filter_by)
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(20,177)
-	sc.size = Vector2(683,h.panel_height()-198)
+	sc.position = Vector2(20,250)
+	sc.size = Vector2(683,h.panel_height()-271)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.scroll_deadzone = 10
@@ -102,7 +128,7 @@ class Cover:
 	func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO,size)
 		var file: String = Kit.BANNERS.get(id,id+"_sm")
-		texture = load("res://themes/art/"+file+".webp")
+		if not texture: texture = load("res://themes/art/"+file+".webp")
 		var fit := maxf(size.x/texture.get_width(),size.y/texture.get_height())
 		var sample := size/fit
 		var start := (texture.get_size()-sample)*0.5
@@ -116,7 +142,7 @@ class Cover:
 				draw_texture_rect(preload("res://themes/art/pocket.svg"),Rect2(-120,-80,240,160),false)
 				draw_set_transform(Vector2.ZERO)
 			_:
-				if id in Kit.JOURNEYS:
+				if id in Kit.JOURNEYS and id!="south":
 					mascot = load("res://themes/art/journeys/"+id+".svg")
 					draw_texture_rect(mascot,Rect2(size.x-182,45,160,128),false)
 		if banner:
@@ -160,6 +186,17 @@ func card(k: String, parent: Control, at: Vector2, sc: ScrollContainer, chosen: 
 	art.size = Vector2(366,220) if chosen else Vector2(316,196)
 	art.position = Vector2(284,15) if chosen else Vector2.ZERO
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if k=="south":
+		var state := South.gallery(h)
+		art.texture = load(state.texture)
+		art.size.y = art.size.x*5.0/8.0
+		art.position.y = (b.size.y-art.size.y)/2 if chosen else 0.0
+		art.clip_contents = true
+		var boat = preload("res://themes/river_scene.gd").new(state,0.0)
+		var friend = preload("res://themes/river_friend.gd").new(state.scene,state.hour,state.festival,state.night,0.0)
+		for layer in [boat,friend]:
+			layer.size = art.size
+			art.add_child(layer)
 	mask.add_child(art)
 	if chosen:
 		words(b,L.t("使用中"),27,10,246,43,22,c.key)
@@ -168,7 +205,21 @@ func card(k: String, parent: Control, at: Vector2, sc: ScrollContainer, chosen: 
 		words(b,L.say("查看效果  ›","Preview  ›"),27,182,250,52,27,c.key)
 	else:
 		var sub := ""
-		if not kit.owned.has(k): sub = "Lv.%d" % Kit.META[k][5]
+		if not kit.owned.has(k):
+			sub = L.say("首胜","1 win") if k=="handheld" else "Lv.%d" % Kit.META[k][5]
+			if k==kit.next_theme() and k=="handheld":
+				h.sheet(10,142,296,44,16,0,Color("102638",.85)).reparent(b,false)
+				words(b,L.say("下一主题 · 通关任意一题","Up next · Solve one puzzle"),12,142,292,44,21,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER)
+			elif k==kit.next_theme():
+				var progress: float = kit.progress(k)
+				var strip = h.sheet(10,140,296,51,16,0,Color("102638",.85))
+				strip.reparent(b,false)
+				var tag := L.say("即将解锁","Almost there") if kit.near(k) else L.say("下一主题","Up next")
+				words(b,tag+" · %d%%" % floori(progress*100),24,140,164,37,19,Color.WHITE)
+				var remaining: int = kit.growth.required_xp(Kit.META[k][5])-kit.growth.p.xp
+				words(b,L.say("差 %d EXP","%d XP left") % remaining,177,140,119,37,19,Color.WHITE,HORIZONTAL_ALIGNMENT_RIGHT)
+				h.sheet(24,178,268,5,3,0,Color("ffffff",.25)).reparent(b,false)
+				h.sheet(24,178,268*progress,5,3,0,Color("ffcf64")).reparent(b,false)
 		elif kit.growth.p.new_themes.has(k): sub = L.say("新","New")
 		words(b,Kit.title(k),18,196,201 if sub else 276,74,27,c.ink)
 		if sub: words(b,sub,207,196,91,74,21,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -180,7 +231,7 @@ func try_skin(k: String,resume_demo:=false) -> void:
 		scene = HOME
 		samples.clear()
 		demo = null
-	if h.growth.p.new_themes.erase(k): h.persist()
+	if h.growth.seen_collectible(k): h.persist()
 	redraw()
 
 func change_theme(step: int) -> void:
@@ -252,7 +303,7 @@ func navigation() -> void:
 		var y: int = h.panel_height()-101
 		h.label(kit.condition(current),y,57,26)
 		h.sheet(110,y+64,500,8,4,0,h.colors.edge)
-		var fraction := float(h.growth.p.xp)/maxi(1,h.growth.required_xp(Kit.META[current][5]))
+		var fraction: float = kit.progress(current)
 		h.sheet(110,y+64,clampf(fraction,0,1)*500,8,4,0,h.colors.key)
 	elif is_current and direct and current!="cafe":
 		h.btn(L.say("恢复默认主题","Use default theme"),36,h.panel_height()-105,648,restore_default,84,true)
@@ -360,7 +411,9 @@ func enter(d: int) -> void:
 	if h.data.sound: sample_audio.play()
 	if h.growth.p.effects and h.data.effects_strength>0 and d: grid.pulse(demo.selected)
 	grid.queue_redraw()
-	if demo.state["values"]==demo.answer: h.celebrate()
+	if demo.state["values"]==demo.answer:
+		scene = FINISH
+		h.preview_finish(current,back,3,"trial")
 
 func undo() -> void:
 	demo.history(true)

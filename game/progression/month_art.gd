@@ -1,6 +1,8 @@
 extends Control
 ## A period is YYYY-MM for a monthly scene, or YYYY for the full-year prize.
 const L = preload("res://locale.gd")
+const South = preload("res://themes/jiangnan.gd")
+const Chop = preload("res://progression/jiangnan_seal.gd")
 const LAND := [
 	["雪夜木屋","Snow cabin"],["元宵灯会","Lantern festival"],["樱花春晓","Cherry blossoms"],
 	["风车花田","Windmills"],["初夏新绿","New leaves"],["夏日雨声","Summer rain"],
@@ -16,7 +18,6 @@ const ORBIT := [
 	["十二星冠","Stellar crown"]
 ]
 const JOURNEYS := {
-	"south":["寒梅 迎灯 杨柳 花桥 新茶 荷风 听雨 采莲 桂影 秋渡 银杏 初雪 四时画卷","Plum/Lanterns/Willows/Blossom bridge/Tea/Lotus/Rain/Lake song/Laurel/Autumn ferry/Ginkgo/Snow/Four seasons"],
 	"north":["踏雪 冰湖 石阵 山杏 新牧 湖畔 长风 归雁 秋岩 白桦 晚牧 冬原 四季长歌","Hoofprints/Ice lake/Granite/Apricot/Pasture/Lakeside/Wind/Geese/Stone forest/Birches/Dusk/Snowfield/Prairie cycle"],
 	"abyss":["冰海 蓝鲸 珊瑚 蓝洞 海萤 水母 浅滩 碧波 银鳞 鲸落 深蓝 眠海 海之心","Ice sea/Whale/Coral/Grotto/Lights/Jellies/Shoal/Reef/Silver/Whalefall/Blue/Slumber/Ocean heart"],
 	"arcana":["月石 魔药 古书 星窗 烛火 星盘 流光 秘卷 满月 坩埚 晶球 冬夜 星之书","Moonstone/Potions/Tomes/Window/Candle/Astrolabe/Gleam/Secrets/Full moon/Cauldron/Crystal/Winter/Star book"]
@@ -35,14 +36,19 @@ var variant: int
 var vintage: float
 var backdrop := false
 var feather := false
+var title_text := ""
+var stamps := 0
+var scroll := false
+var scroll_marks := true
 
 static func title(month: String, skin: String="") -> String:
+	if skin=="south": return South.month_title(13 if month.length()==4 else int(month.right(2)))
 	if JOURNEYS.has(skin):
 		return JOURNEYS[skin][int(L.english)].get_slice("/" if L.english else " ",12 if month.length()==4 else int(month.right(2))-1)
 	var names := ORBIT if skin=="orbit" else LAND
 	return names[12 if month.length()==4 else int(month.right(2))-1][int(L.english)]
 
-func _init(month: String, skin: String, total: int, complete: bool, dark: bool, strength:=0.0) -> void:
+func _init(month: String, skin: String, total: int, complete: bool, dark: bool, strength:=0.0,scene: Dictionary={}) -> void:
 	edition = month
 	style = skin
 	full = complete
@@ -51,7 +57,12 @@ func _init(month: String, skin: String, total: int, complete: bool, dark: bool, 
 	variant = posmod(int(month.left(4))-2026,6)
 	vintage = fposmod((int(month.left(4))-2026)*0.618034,1.0)
 	var group := "lcd" if skin=="handheld" else ("orbit" if skin=="orbit" else "land")
-	if JOURNEYS.has(style):
+	if style=="south":
+		night = scene.get("night",dark)
+		art = scene.thumbnail if scene.has("thumbnail") else load(scene.get("texture",South.path(index,night)))
+		title_text = scene.get("title",South.month_title(index))
+		stamps = 4 if full else mini(total/7,3)
+	elif JOURNEYS.has(style):
 		art = load("res://themes/art/journeys/%s%d.webp" % [style,index])
 	else: art = load("res://themes/art/seasons/%s%02d.webp" % [group,index])
 	if group=="lcd": texture_filter = TEXTURE_FILTER_NEAREST
@@ -60,6 +71,8 @@ func _init(month: String, skin: String, total: int, complete: bool, dark: bool, 
 	speed = strength if full else 0.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
+
+func _ready() -> void:
 	set_process(speed>0)
 
 func _process(dt: float) -> void:
@@ -71,9 +84,12 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	if size.x<1 or size.y<1: return
+	if style=="south":
+		ink_painting()
+		return
 	var dims := art.get_size()
-	var visible := minf(dims.y,dims.x*size.y/size.x)
-	var src := Rect2(0,(dims.y-visible)*0.5,dims.x,visible)
+	var visible := size*minf(dims.x/size.x,dims.y/size.y)
+	var src := Rect2((dims-visible)*0.5,visible)
 	var tint: Color = [Color.WHITE,Color("ffdeb9"),Color("bbeaff")][variant/2]
 	if index==13:
 		var hue := Color.from_hsv(vintage,0.20,1.0)
@@ -100,6 +116,45 @@ func _draw() -> void:
 		var badge := Rect2(size.x-137,size.y-50,124,38)
 		draw_style_box(preload("res://themes/collection.gd").box(Color("162345",0.84),19),badge)
 		draw_string(get_theme_default_font(),badge.position+Vector2(0,27),edition,HORIZONTAL_ALIGNMENT_CENTER,124,21,Color("ffedba"))
+
+# Keep the title slip and seals on the bound journal page, off home wallpapers.
+func bind_scroll(show_marks:=true) -> void:
+	if style!="south" or scroll: return
+	scroll = true
+	scroll_marks = show_marks
+	if not scroll_marks: return
+	for i in 4:
+		var x := size.x-206+i*44
+		Chop.place(self,Chop.MILESTONE,i+1,x,size.y-60,39,i<stamps)
+
+func ink_painting() -> void:
+	var dims := art.get_size()
+	var visible := size*minf(dims.x/size.x,dims.y/size.y)
+	var region := Rect2((dims-visible)*Vector2(0.5,0.58),visible)
+	var rect := Rect2(Vector2.ZERO,size)
+	draw_texture_rect_region(art,rect,region)
+	if not full:
+		draw_rect(rect,Color(Color("0b222b") if night else Color("fff7dc"),(1-light)*0.50))
+	if scroll:
+		var silk := Color("fff4d8",0.96)
+		var gold := Color("bb9056")
+		draw_rect(rect.grow(-4),Color("7f502e",0.67),false,6,true)
+		draw_rect(rect.grow(-9),Color("ffedbd",0.94),false,2,true)
+		var font := get_theme_default_font()
+		var fs := 23 if L.english else 26
+		var w := font.get_string_size(title_text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+		var slip := Rect2(23,21,w+40,51)
+		draw_rect(slip,silk)
+		draw_rect(slip.grow(-4),gold,false,1.4,true)
+		draw_string(font,Vector2(43,56),title_text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,Color("244e45"))
+		if scroll_marks: draw_rect(Rect2(size.x-214,size.y-67,188,53),silk)
+	if full and size.x>=410:
+		# A few glints across the lake. No mirrored letters or global hue
+		# changes between editions of a painting.
+		for i in 11:
+			var at := size*Vector2(0.10+0.065*i,0.75+0.09*sin(1.9*i))
+			var phase := clock*1.5+vintage*7.0+i
+			draw_line(at,at+Vector2(14+6*sin(phase),0),Color("ffefbe",0.28+0.26*cos(phase)),1.6,true)
 
 func particles() -> void:
 	var space := style=="orbit"

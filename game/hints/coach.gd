@@ -92,97 +92,112 @@ func show_level(level: int,index:=0) -> void:
 	h.locked = 0
 	var s: Dictionary = h.proof[index]
 	account(s)
-	var m = h.model
+	if level==3:
+		pages.clear()
+		render(0)
+		return
+	var first := level<3
 	var secret: bool = s.technique in ["correct","lookup"]
-	var titles := ["观察方向","尝试方法","详细推理","结论"]
-	var title := L.t(titles[level-1])
-	if level>=3 or not secret:
-		title += " · "+L.t(Lesson.NAMES[s.technique])
-	if inquiry and level<3: title = L.t("这个 %d 能排除吗？") % inquiry
-	if reviewing: title = L.t("回看")+" · "+L.t(Lesson.NAMES[s.technique])
+	var title := L.say("给点思路","A starting point") if first else L.t("查看结论")
+	if not first or not secret: title += " · "+L.t(Lesson.NAMES[s.technique])
+	if inquiry and first: title = L.t("这个 %d 能排除吗？") % inquiry
+	var y := card(title,0 if first else 2)
+	var m = h.board.model
+	var bottom: int = h.panel_height()-119
+	var end := bottom-12
+	if first:
+		if not secret: h.board.focus_step = {"source_cells":s.source_cells,"target":-1}
+		var body := Lesson.direction(m,s)
+		if not inquiry and m.visible_notes(m.selected,h.data.link_notes):
+			end -= 61
+			h.flat("询问候选数",155,end,410,58,inspect_note,"notes",24)
+		if h.growth.star_reasons(m.state).is_empty() and not h.lab.active and s.technique!="unknown":
+			var warning := L.say("看思路不扣星，继续讲解会影响独立解题星。","This clue is free. A walkthrough costs the independence star.")
+			if s.technique=="correct": warning = L.say("定位错格会影响独立解题星。","Locating an error costs the independence star.")
+			end -= 54
+			h.label(warning,end,54,21,48,624).add_theme_color_override("font_color",h.colors.error)
+		h.reading(body,y+100,end-y-100)
+		h.btn("自己填",54,bottom,232,close,84)
+		var next := L.t("定位错格") if s.technique=="correct" else L.say("逐步讲解","Walk me through")
+		h.btn(next,300,bottom,365,show_level.bind(3,index),84,true,28)
+		return
+	h.board.focus_step = s
+	h.board.show_removals = not s.result and not s.eliminate.is_empty()
+	h.reading(Lesson.outcome(m,s),y+100,end-y-100)
+	h.btn("回看推理",54,bottom,258,show_level.bind(3,index),84)
+	if reviewing or s.technique=="unknown":
+		h.btn("回到结算" if reviewing else "自己填",330,bottom,336,close,84,true)
+	elif not s.result and s.eliminate:
+		h.btn("划掉候选",330,bottom,336,dismiss,84,true)
+	else:
+		h.btn("自动填入" if s.result else "擦除错格",330,bottom,336,h.apply_hint,84,true)
+
+func card(title: String,phase: int) -> int:
 	var y: int = h.bottom_card(h.game_header("hint"),title,"bulb",close)
 	h.board.mode = 2
-	for i in 4:
-		h.sheet(56+i*154,y+79,146,6,3,0,h.colors.key if i<level else h.colors.peer)
-	if level>=3:
-		h.board.focus_step = s
-		h.board.show_removals = level==3
-	elif not secret:
-		h.board.focus_step = {"source_cells":s.source_cells,"target":-1}
-	var end: int = h.panel_height()-121
-	var body := ""
-	if level==1:
-		body = Lesson.direction(m,s)
-		if not h.data.get("hint_seen",false) and not h.lab.active:
-			h.data.hint_seen = true
-			body += "\n"+L.say("先看方向和方法，仍可得独立解题星。","The first two hint levels keep your independence star.")
-		if m.visible_notes(m.selected,h.data.link_notes):
-			h.flat("询问候选数",175,end-74,370,67,inspect_note,"notes",25)
-			end -= 75
-	elif level==2:
-		body = Lesson.method(s.technique)
-		if inquiry: body = Lesson.method("contradiction")
-		if h.growth.star_reasons(m.state).is_empty() and not h.lab.active:
-			end -= 62
-			h.label("查看详细推理会影响独立解题星。",end,60,23,52,616).add_theme_color_override("font_color",h.colors.error)
-	elif level==3:
-		body = Lesson.brief(h.board.model,s)
-		if s.technique not in ["unknown","lookup"]: body += " "+Lesson.outcome(h.board.model,s)
-		if not reviewing and h.proof.size()>1:
-			end -= 69
-			h.flat("上一步",41,end,180,63,show_level.bind(3,index-1),"",23).disabled = index==0
-			h.label("%d / %d" % [index+1,h.proof.size()],end,63,24,232,256)
-			h.flat("下一步",497,end,180,63,show_level.bind(3,index+1),"",23).disabled = index+1==h.proof.size()
-		if OS.is_debug_build() and not reviewing:
-			h.flat("",528,y+6,70,66,feedback,"list",22,28).accessibility_name = L.t("这一步没看懂")
-	else: body = Lesson.outcome(m,s)
-	h.reading(body,y+99,end-y-115)
-	var bottom: int = h.panel_height()-119
-	if level==3:
-		h.btn("回到结算" if reviewing else "自己填",46,bottom,171,close,83,false,25)
-		h.btn("为什么？",227,bottom,193,why,83,true,26)
-		if reviewing:
-			h.btn("同类练习",430,bottom,241,practice,83,false,24).disabled = secret or practice_pool().is_empty()
-		elif inquiry or (s.eliminate and not s.result and h.lab.active and h.lab.targeted):
-			h.btn("划掉候选",430,bottom,241,dismiss,83,false,24).disabled = s.eliminate.is_empty()
-		else:
-			h.btn("查看结论",430,bottom,241,show_level.bind(4,h.proof.size()-1),83,false,25)
-	elif level==4:
-		h.btn("回看推理",54,bottom,258,show_level.bind(3,index),84)
-		h.btn("自动填入" if s.result else "擦除错格",330,bottom,336,h.apply_hint,84,true)
-	else:
-		h.btn("自己填",54,bottom,232,close,84)
-		var next := "尝试方法" if level==1 else "查看推理"
-		if level==2 and s.technique=="correct": next = "定位错格"
-		h.btn(next,300,bottom,365,show_level.bind(level+1,index),84,true,28)
+	for i in 3:
+		h.sheet(56+i*206,y+79,196,6,3,0,h.colors.key if i<=phase else h.colors.peer)
+	return y
 
 func why() -> void:
-	pages = Lesson.frames(h.board.model,h.proof[h.proof_index])
-	render(0)
+	show_level(3,h.proof_index)
 
 func render(index: int) -> void:
-	frame_index = index
-	var f: Dictionary = pages[index]
-	var title := L.t("为什么？")+"   %d / %d" % [index+1,pages.size()]
-	var y: int = h.bottom_card(h.game_header("hint"),title,"bulb",back_to_step)
-	h.board.mode = 2
+	var s: Dictionary = h.proof[h.proof_index]
+	var title := L.t("回看") if reviewing else L.say("逐步讲解","Walkthrough")
+	title += " · "+L.t(Lesson.NAMES[s.technique])
+	# Build explanations against the saved board when revisiting a move.
+	if pages.is_empty():
+		var m = h.model
+		if reviewing:
+			m = h.preview_model(h.key)
+			m.state["values"] = h.model.state.review["values"].duplicate()
+		pages = Lesson.frames(m,s)
+	frame_index = clampi(index,0,pages.size()-1)
+	var f: Dictionary = pages[frame_index]
+	if pages.size()>1: title += "  %d/%d" % [frame_index+1,pages.size()]
+	var y := card(title,1)
 	h.board.focus_step = f.focus
 	h.board.show_removals = f.focus.get("remove",false)
-	var bottom: int = h.panel_height()-121
-	var quiz: bool = index==2 and Lesson.book_example(h.board.model,h.proof[h.proof_index])
-	h.reading(f.text,y+83,bottom-y-99-(71 if quiz else 0))
+	var bottom: int = h.panel_height()-119
+	var end := bottom-11
+	if OS.is_debug_build() and not reviewing:
+		h.flat("",528,y+6,70,66,feedback,"list",22,28).accessibility_name = L.t("这一步没看懂")
+	if not reviewing and h.proof.size()>1:
+		end -= 61
+		var i: int = h.proof_index
+		h.flat(L.say("上一推理","Prev. move"),44,end,157,58,show_level.bind(3,i-1),"",21).disabled = i==0
+		h.label("%d / %d" % [i+1,h.proof.size()],end,58,23,201,103)
+		h.flat(L.say("下一推理","Next move"),304,end,157,58,show_level.bind(3,i+1),"",21).disabled = i+1==h.proof.size()
+		h.flat(L.say("查看最终填数","Final digit"),464,end,207,58,show_level.bind(4,h.proof.size()-1),"",21).disabled = i+1==h.proof.size()
+	var quiz: bool = frame_index==2 and Lesson.book_example(h.board.model,s)
 	if quiz:
+		end -= 66
 		for i in 3:
-			var b = h.btn(["1 × 6","2 × 3","2 × 4"][i],50+i*209,bottom-70,195,answer_quiz.bind(i),60,false,23)
+			var b = h.btn(["1 × 6","2 × 3","2 × 4"][i],50+i*209,end,195,answer_quiz.bind(i),57,false,23)
 			b.set_meta("quiz",i)
-	h.btn("上一步",48,bottom,182,render.bind(index-1),84,false,25).disabled = index==0
-	h.btn("返回步骤",240,bottom,200,back_to_step,84,false,24)
-	if index+1<pages.size():
-		h.btn("继续讲解" if quiz else "下一步",450,bottom,220,render.bind(index+1),84,true,25)
-	elif not reviewing and f.focus.eliminate.size() and f.focus.result==0:
-		h.btn("划掉候选",450,bottom,220,dismiss,84,true,25)
+	h.reading(f.text,y+98,end-y-98)
+	var more := frame_index+1<pages.size()
+	if reviewing and not more:
+		h.btn("回到结算",48,bottom,180,close,84,false,24)
+		h.btn("上一步",240,bottom,200,render.bind(frame_index-1),84,false,24).disabled = frame_index==0
+		h.btn("同类练习",450,bottom,220,practice,84,true,25).disabled = s.technique in ["correct","lookup","unknown"] or practice_pool().is_empty()
+		return
+	if frame_index:
+		h.btn("上一步",48,bottom,180,render.bind(frame_index-1),84,false,25)
 	else:
-		h.btn("回到结算" if reviewing else "回去试试",450,bottom,220,close,84,true,25)
+		h.btn("回到结算" if reviewing else "自己填",48,bottom,180,close,84,false,25)
+	if more:
+		if reviewing: h.btn("回到结算",240,bottom,200,close,84,false,24).visible = frame_index>0
+		else: h.btn("查看结论",240,bottom,200,show_level.bind(4,h.proof_index),84,false,25)
+		h.btn("继续讲解" if quiz else "下一步",450,bottom,220,render.bind(frame_index+1),84,true,25)
+	elif s.technique=="unknown":
+		h.btn("回去试试",240,bottom,430,close,84,true,26)
+	elif not s.result and s.eliminate:
+		h.btn("划掉候选",240,bottom,200,dismiss,84,false,25)
+		h.btn("查看结论",450,bottom,220,show_level.bind(4,h.proof_index),84,true,25)
+	else:
+		h.btn("查看结论",240,bottom,430,show_level.bind(4,h.proof_index),84,true,27)
 
 func answer_quiz(i: int) -> void:
 	for b in h.panel.get_children():

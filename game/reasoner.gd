@@ -21,6 +21,7 @@ var budget := 0
 var teaching := false
 var prefer_short := false
 var deductions := []
+var failure_cells := []
 var odd_mask := 0
 
 func _init(size_: int, groups: Array) -> void:
@@ -76,14 +77,20 @@ func _generate(g: int, row: Array) -> void:
 		clue = clue.left(-1)
 	if result == int(clue): patterns[g].append(row)
 
+static func coordinate(size_: int,i: int) -> String:
+	return String.chr(65+i%size_)+str(i/size_+1)
+
+static func axis_name(size_: int,u: int) -> String:
+	if u<size_: return L.say("第 %d 行","row %d") % (u+1)
+	return L.say("%s 列","column %s") % String.chr(65+u-size_)
+
 func location(i: int) -> String:
-	return L.t("第%d行第%d列") % [i/n+1,i%n+1]
+	return coordinate(n,i)
 
 func line_name(u: int) -> String:
-	if L.english: return ("row %d" if u<n else "column %d") % (u%n+1)
-	return L.t("第%d%s") % [u%n+1,L.t("行") if u<n else L.t("列")]
+	return axis_name(n,u)
 
-func step(rule: String, rank: int, src: Array, i: int, keep: int, why: String, fill:=0, inspect: Array=[]) -> Dictionary:
+func step(rule: String, rank: int, src: Array, i: int, keep: int, why: String, fill:=0, inspect: Array=[], unit:=-1, reserved:=0) -> Dictionary:
 	var before: int = masks[i]
 	var context := {}
 	for j in src if inspect.is_empty() else inspect:
@@ -100,6 +107,14 @@ func step(rule: String, rank: int, src: Array, i: int, keep: int, why: String, f
 		var g: int = owner[src[0]]
 		item.rows = options[g]
 		item.cells = cages[g][1]
+	if teaching:
+		if unit>=0: item.unit = unit
+		if reserved: item.reserved = digits[reserved]
+		if rule=="single":
+			for j in range(trace.size()-1,-1,-1):
+				if trace[j].target==i:
+					item.previous = trace[j].eliminate
+					break
 	trace.append(item)
 	return item
 
@@ -158,7 +173,7 @@ func next(v: Array) -> Array:
 		for k in bits.size():
 			var i: int = cages[g][1][k]
 			if not v[i] and digits[bits[k]].size() == 1:
-				var why := L.t("%s 区有 %d 种合法排列，此格在每种排列中都相同。") % [cages[g][0],options[g].size()]
+				var why := L.say("满足 %s 时，%s 只能填 %d。","To satisfy %s, %s must be %d.") % [cages[g][0],location(i),digits[bits[k]][0]]
 				if not prefer_short:
 					step("cage_single",0,cages[g][1],i,bits[k],why,digits[bits[k]][0])
 					return trace
@@ -195,7 +210,7 @@ func hidden_single() -> bool:
 		for d in digits[seen & ~repeated]:
 			for i in units[u]:
 				if not values[i] and masks[i] & (1<<d):
-					step("hidden_single",1,units[u],i,1<<d,L.t("%s的其他格都不能放 %d。") % [line_name(u),d],d)
+					step("hidden_single",1,units[u],i,1<<d,L.t("%s的其他格都不能放 %d。") % [line_name(u),d],d,[],u)
 					return true
 	return false
 
@@ -206,7 +221,7 @@ func propagate() -> bool:
 		for k in bits.size():
 			var i: int = cages[g][1][k]
 			if bits[k] != masks[i]:
-				step("propagation",2,cages[g][1],i,bits[k],L.t("%s 区按新候选重算，剩 %d 种排列。") % [cages[g][0],options[g].size()])
+				step("propagation",2,cages[g][1],i,bits[k],L.say("再看 %s，%s 的选择也少了。","Recheck %s. The choices for %s have narrowed too.") % [cages[g][0],location(i)])
 				return true
 	return false
 
@@ -227,12 +242,12 @@ func subset(count: int) -> bool:
 			if inside.size() == count:
 				for i in intersects:
 					if i not in inside:
-						step("naked_"+str(count),count,inside,i,~bits,L.t("%s高亮的 %d 格占用 %s。") % [line_name(u),count,digits[bits]])
+						step("naked_"+str(count),count,inside,i,~bits,L.t("%s高亮的 %d 格占用 %s。") % [line_name(u),count,digits[bits]],0,[],u,bits)
 						return true
 			if intersects.size() == count:
 				for i in intersects:
 					if masks[i] & ~bits:
-						step("hidden_"+str(count),count,intersects,i,bits,L.t("%s中的 %s 只能放在这 %d 格。") % [line_name(u),digits[bits],count],0,line)
+						step("hidden_"+str(count),count,intersects,i,bits,L.t("%s中的 %s 只能放在这 %d 格。") % [line_name(u),digits[bits],count],0,line,u,bits)
 						return true
 	return false
 
@@ -255,7 +270,7 @@ func lock() -> bool:
 					if not forced: break
 				for i in units[u]:
 					if i not in cells and masks[i] & forced:
-						step("lock",2,cells,i,~forced,L.t("%s 区所有排列都在%s占用 %s。") % [cages[g][0],line_name(u),digits[forced]])
+						step("lock",2,cells,i,~forced,L.t("%s 区所有排列都在%s占用 %s。") % [cages[g][0],line_name(u),digits[forced]],0,[],u,forced)
 						return true
 	return false
 
@@ -281,7 +296,7 @@ func line_math() -> bool:
 			if masks[i] & odd_mask and masks[i] & ~odd_mask: mixed.append(i)
 			elif masks[i] & odd_mask: parity ^= 1
 		if mixed.size() == 1:
-			step("parity",3,line,mixed[0],odd_mask if parity else full & ~odd_mask,L.t("%s总和为 %d，扣除已知和后余 %d。其余候选奇偶性已定，此格为%s数。") % [line_name(u),n*(n+1)/2,left,L.t("奇") if parity else L.t("偶")])
+			step("parity",3,line,mixed[0],odd_mask if parity else full & ~odd_mask,L.say("%s剩下的格子合计 %d。","The remaining cells in %s total %d.") % [line_name(u),left],0,[],u)
 			return true
 		if used.is_empty() or rest.size() > 3: continue
 		for i in rest:
@@ -296,7 +311,7 @@ func line_math() -> bool:
 						if j != i and not (masks[j] & bits & ~(1<<d)): ok = false
 					if ok: keep |= 1<<d
 			if masks[i] & ~keep:
-				step("sum",3,line,i,keep,L.t("%s总和为 %d，扣除完整加法区和已填数字，余下 %d 格和为 %d。") % [line_name(u),n*(n+1)/2,rest.size(),left])
+				step("sum",3,line,i,keep,L.say("%s剩下的格子合计 %d。","The remaining cells in %s total %d.") % [line_name(u),left],0,[],u)
 				return true
 	return false
 
@@ -340,7 +355,7 @@ func joint() -> bool:
 func explain_joint(best: Dictionary) -> bool:
 	var left: Array = cages[best.a]
 	var right: Array = cages[best.b]
-	var entry := step("joint",3,left[1]+right[1],best.i,best.keep,L.t("%s 区与 %s 区共享行列，排除冲突后前者剩 %d 种排列。") % [left[0],right[0],best.count])
+	var entry := step("joint",3,left[1]+right[1],best.i,best.keep,L.say("一起看 %s 和 %s，检查相同行或列里重复的数。","Check %s and %s for repeats in shared rows or columns.") % [left[0],right[0]])
 	if teaching:
 		entry.left = left[1]
 		entry.right = right[1]
@@ -349,24 +364,52 @@ func explain_joint(best: Dictionary) -> bool:
 		entry.links = best.links
 	return true
 
+# Keep only consequences on the path to the conflict. Unrelated cells may
+# also have become singletons during the same sweep of the board.
+func conflict_at(cells: Array,parents: Dictionary) -> void:
+	failure_cells = cells
+	var needed := cells.duplicate()
+	var index := 0
+	while index<needed.size():
+		for j in parents.get(needed[index],[]):
+			if j not in needed: needed.append(j)
+		index += 1
+	deductions = deductions.filter(func(row): return row[0] in needed)
+
 # Empty reason means no contradiction was proved within this budget.
 func probe(domain: Array, depth: int) -> String:
 	budget -= 1
-	if teaching and depth==6: deductions = []
+	var explain := teaching and depth==6
+	var parents := {}
+	if explain:
+		deductions = []
+		failure_cells = []
 	var changed := true
 	while changed:
 		changed = false
 		for g in cages.size():
 			var viable := allowed(g,domain)
 			if viable.is_empty():
-				return L.t("%s 的 %s 区没有合法排列") % [location(cages[g][1][0]),cages[g][0]]
+				if explain:
+					var cells: Array = cages[g][1]
+					conflict_at(cells,parents)
+					if cells.size()==2 and digits[domain[cells[0]]].size()==1 and digits[domain[cells[1]]].size()==1:
+						var a: int = digits[domain[cells[0]]][0]
+						var b: int = digits[domain[cells[1]]][0]
+						var op: String = cages[g][0].right(1)
+						if a!=b or not cells[0] in peers[cells[1]]:
+							return L.say("%s 和 %s 得到 %d %s %d，凑不出要求的 %s","%s and %s give %d %s %d, which cannot make %s") % [location(cells[0]),location(cells[1]),maxi(a,b),op,mini(a,b),cages[g][0].left(-1)]
+				return L.say("从 %s 开始的框就凑不出 %s","the cage at %s can no longer make %s") % [location(cages[g][1][0]),cages[g][0]]
 			var bits := project(g,viable)
 			for k in bits.size():
 				var i: int = cages[g][1][k]
 				if domain[i] != bits[k]:
 					domain[i] = bits[k]
-					if teaching and depth==6 and digits[bits[k]].size()==1:
-						deductions.append([i,digits[bits[k]][0],cages[g][1],cages[g][0]])
+					if explain:
+						if not parents.has(i): parents[i] = []
+						parents[i].append_array(cages[g][1])
+						if digits[bits[k]].size()==1:
+							deductions.append([i,digits[bits[k]][0],cages[g][1],cages[g][0],viable[0] if viable.size()==1 else []])
 					changed = true
 		for u in units.size():
 			var fixed := 0
@@ -374,15 +417,26 @@ func probe(domain: Array, depth: int) -> String:
 			for i in units[u]:
 				union |= domain[i]
 				if digits[domain[i]].size() == 1:
-					if fixed & domain[i]: return L.t("%s数字 %d 重复") % [line_name(u),digits[domain[i]][0]]
+					if fixed & domain[i]:
+						var other: int = units[u].filter(func(j): return j!=i and domain[j]==domain[i])[0]
+						if explain: conflict_at([other,i],parents)
+						return L.say("%s 和 %s 都得填 %d，违反了行列不能重复的规则","%s and %s would both need %d in the same line") % [location(other),location(i),digits[domain[i]][0]]
 					fixed |= domain[i]
-			if union != full: return L.t("%s缺少 %s 的位置") % [line_name(u),digits[full & ~union]]
+			if union != full:
+				if explain: conflict_at(units[u],parents)
+				return L.say("%s 没有空位能填 %d","%s has no place for %d") % [line_name(u),digits[full & ~union][0]]
 			for i in units[u]:
 				if digits[domain[i]].size() > 1 and domain[i] & fixed:
+					var before: int = domain[i]
 					domain[i] &= ~fixed
-					if not domain[i]: return location(i)+L.t("没有候选")
-					if teaching and depth==6 and digits[domain[i]].size()==1:
-						deductions.append([i,digits[domain[i]][0],units[u],line_name(u)])
+					if explain:
+						var taken: Array = units[u].filter(func(j): return i!=j and digits[domain[j]].size()==1 and domain[j] & before & fixed)
+						if not parents.has(i): parents[i] = []
+						parents[i].append_array(taken)
+						if not domain[i]: conflict_at([i],parents)
+						elif digits[domain[i]].size()==1:
+							deductions.append([i,digits[domain[i]][0],taken,line_name(u),[],digits[before & fixed],digits[before]])
+					if not domain[i]: return L.say("%s 没有可填的数字","%s has no digit left") % location(i)
 					changed = true
 	if depth > 0:
 		var i := smallest(domain)
@@ -415,7 +469,10 @@ func contradiction() -> bool:
 		domain[i] = 1<<d
 		var reason := probe(domain,6)
 		if not reason.is_empty():
-			step("contradiction",4,[i],i,~(1<<d),L.t("假设此格填 %d，逐步排除后%s，故假设不成立。") % [d,reason])
-			if teaching: trace.back().deductions = deductions
+			step("contradiction",4,[i],i,~(1<<d),L.say("如果 %s 填 %d，%s。","If %s is %d, %s.") % [location(i),d,reason])
+			if teaching:
+				trace.back().deductions = deductions
+				trace.back().failure = reason
+				trace.back().failure_cells = failure_cells
 			return true
 	return false

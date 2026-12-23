@@ -23,8 +23,11 @@ var sample := false
 var sound_once := false
 var time := 0.0
 const DURATION := 3.0
+const Arrival = preload("res://themes/arrival.gd")
 const Month = preload("res://progression/month_art.gd")
 const Seal = preload("res://progression/calendar_badge.gd")
+const JiangnanSeal = preload("res://progression/jiangnan_seal.gd")
+const Jiangnan = preload("res://themes/jiangnan.gd")
 var origin := Vector2.ZERO
 var badges: Array[Control] = []
 var xp_label: Label
@@ -61,6 +64,9 @@ func preview(k: String,ret: Callable,stars: int,kind: String,rate: float) -> voi
 	scenario = kind
 	speed = rate
 	var id: String = h.daily_id() if kind in ["daily","month","year"] else ("9-5/40" if kind in ["legend","reward80"] else "6-4/63")
+	if kind=="trial":
+		var puzzle: Array = h.gallery.SAMPLES[h.gallery.demo.n]
+		id = "%s/%d" % puzzle
 	var m = h.preview_model(id)
 	m.state["values"] = m.answer.duplicate()
 	m.selected = m.state["values"].size()/2
@@ -131,7 +137,7 @@ func create(k: String,m,animated: bool) -> void:
 	var award_y := 786+int(extra*0.61)
 	var buttons_y := height-358
 	final_level = h.growth.level if not sample else (7 if r.before_xp+r.xp>=h.growth.required_xp(7) else 6)
-	prize = Prize.new(c,r)
+	prize = Prize.new(c,r,Jiangnan.context(h) if k=="south" else {})
 	prize.position.y = off
 	prize.more = effect(15)
 	prize.comet = effect(70)
@@ -181,13 +187,22 @@ func create(k: String,m,animated: bool) -> void:
 	level_label.add_theme_color_override("font_color",c.key)
 	h.sheet(58,y+59,604,15,8,0,c.edge)
 	bar = h.sheet(58,y+59,0,15,8,0,c.key)
-	level_info = h.label(h.hub.next_reward() if not sample else L.say("下一站 · Lv.8 等宽数字","Up next · Lv.8 monospaced digits"),y+76,40,22)
+	var upcoming: String = h.skins.next_theme() if not sample else ""
+	var info: String = h.hub.next_reward() if not sample else L.say("下一站 · Lv.8 等宽数字","Up next · Lv.8 monospaced digits")
+	if upcoming and upcoming!="handheld":
+		info = h.Kit.title(upcoming)+"  ·  "+h.skins.condition(upcoming)
+		h.sheet(58,y+115,604,5,2,0,c.edge)
+		h.sheet(58,y+115,604*h.skins.progress(upcoming),5,2,0,c.pop)
+	level_info = h.label(info,y+75,40,22)
 	fit(level_info)
 	points = h.panel.get_children().slice(start)
 	ribbon_y = award_y
 	reward_index = 0
 	items = r.get("medals",[]).filter(func(id): return h.growth.by_id.has(id))
 	items.sort_custom(func(a,b): return h.growth.by_id[a].rarity>h.growth.by_id[b].rarity)
+	for id in r.get("unlocked",[]): items.push_front(id)
+	if r.has("month"): items.push_front(r.month)
+	if r.has("year"): items.push_front(r.year)
 	ribbon = Control.new()
 	ribbon.position.y = ribbon_y
 	ribbon.size = Vector2(720,124)
@@ -263,7 +278,8 @@ func ceremony(off: int) -> void:
 	var year := int(period.left(4))
 	for i in (13 if annual else 1):
 		var center := (annual and i==12) or not annual
-		var seal := Seal.new(year,(0 if annual else int(period.right(2))) if center else i+1,true)
+		var number := (0 if annual else int(period.right(2))) if center else i+1
+		var seal: Control = JiangnanSeal.edition_mark(year,number,true) if theme_id=="south" else Seal.new(year,number,true)
 		var side := 167 if center else 62
 		seal.size = Vector2.ONE*side
 		seal.pivot_offset = seal.size/2
@@ -290,10 +306,20 @@ func show_award(delta: int) -> void:
 		desc = "Lv.%d   →   Lv.%d" % [r.before_level,final_level]
 	if items:
 		reward_index = posmod(reward_index+delta,items.size())
-		var medal: Dictionary = h.growth.by_id[items[reward_index]]
-		reward_icon = h.hub.medal(medal,64,10,100)
-		title = L.say("新成就 · ","New · ")+L.t(medal.name)+("   +%d EXP" % medal.xp if medal.xp else "")
-		desc = L.t(medal.description)
+		var id: String = items[reward_index]
+		if h.growth.by_id.has(id):
+			var medal: Dictionary = h.growth.by_id[id]
+			reward_icon = h.hub.medal(medal,64,10,100)
+			title = L.say("新成就 · ","New · ")+L.t(medal.name)+("   +%d EXP" % medal.xp if medal.xp else "")
+			desc = L.t(medal.description)
+		else:
+			reward_icon = Arrival.thumbnail(h,id,104,80)
+			reward_icon.position = Vector2(56,21)
+			if id in h.Kit.IDS:
+				title = L.say("新主题 · ","New theme · ")+h.Kit.title(id)
+			else:
+				title = L.say("新背景 · ","Backdrop · ")+Month.title(id,theme_id)
+			desc = L.say("已收藏，回首页点调色盘可切换","Saved! Tap the palette on Home to switch")
 		if items.size()>1:
 			h.label("%d / %d" % [reward_index+1,items.size()],17,50,22,571,90)
 			h.label(L.say("滑动","Swipe"),61,43,20,571,90).add_theme_color_override("font_color",c.soft)
@@ -357,6 +383,16 @@ func frame(t: float,audible:=true) -> void:
 	grid.landing = 0.26*sin(PI*smoothstep(0.0,0.31,t))
 	grid.waves_from = grid.model.selected
 	grid.visible = t<1.06
+	if theme_id=="south" and not r.has("month"):
+		# Settle the solved board into the paper before the spindles separate.
+		var fold := smoothstep(0.53,1.02,t)
+		var center := (origin+Vector2.ONE*324).lerp(prize.position+Vector2(360,239),fold)
+		var unroll := smoothstep(0.99,1.36,t)
+		var edge := lerpf(648,158,fold)
+		grid.scale = Vector2.ONE*edge/648.0
+		grid.position = center-Vector2.ONE*edge/2
+		grid.modulate = Color.WHITE.lerp(Color("ead7ae",0.0),unroll)
+		grid.visible = t<1.36
 	grid.queue_redraw()
 	if is_instance_valid(previous):
 		previous.modulate.a = 1.0-smoothstep(0.3,0.88,t)

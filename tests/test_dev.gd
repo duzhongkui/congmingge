@@ -148,7 +148,7 @@ func cases() -> void:
 	var rewards = dev.fixtures.rewards
 	var snapshot := var_to_bytes(ui.data)
 	var report: Dictionary = rewards.audit()
-	assert(report.size()==18 and not report.values().has(false),str(report))
+	assert(report.size()==20 and not report.values().has(false),str(report))
 	assert(var_to_bytes(ui.data)==snapshot)
 	rewards.jump()
 	assert(ui.growth.level==30 and ui.skins.owned.size()==7)
@@ -156,7 +156,7 @@ func cases() -> void:
 		rewards.apply_level(lv)
 		assert(ui.growth.level==lv and dev.valid_save(dev.saved()))
 		for item in ui.hub.reward_list():
-			assert(item.got==(lv>=item.lv))
+			assert(item.got==(lv>1 if item.skin=="handheld" else lv>=item.lv))
 			if item.skin: continue
 			ui.hub.rewards.detail(item,rewards.show)
 			if item.got:
@@ -243,7 +243,7 @@ func scenarios() -> void:
 			if id=="result/legend": assert(ui.victory.grid.model.n==9)
 			if id=="result/record": assert(ui.victory.r.previous_best>ui.victory.r.time)
 		if id=="current": assert(ui.key=="6-4/63" and ui.model.selected==15)
-		if id=="unlock": assert(ui.growth.p.xp==ui.growth.required_xp(10)-1)
+		if id=="unlock": assert(ui.growth.p.xp==ui.growth.required_xp(12)-1)
 		if id=="replay": assert(ui.growth.p.stars.has(ui.key))
 		if id=="daily_last": assert(ui.key.count("/")==2)
 		if id=="calendar/full":

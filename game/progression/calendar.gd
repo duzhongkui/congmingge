@@ -2,6 +2,9 @@ extends RefCounted
 
 const L = preload("res://locale.gd")
 const Art = preload("res://progression/month_art.gd")
+const Book = preload("res://progression/jiangnan_book.gd")
+const Chop = preload("res://progression/jiangnan_seal.gd")
+const South = preload("res://themes/jiangnan.gd")
 
 var h
 var g
@@ -9,6 +12,7 @@ var p: Dictionary
 var selected := ""
 var marker: Control
 var positions := {}
+var impressions := {}
 var details: Array = []
 var art: Control
 var info: Button
@@ -53,10 +57,22 @@ func choose(year: int) -> void:
 	if year<now: arrow(558,165,true,choose.bind(year+1),L.say("下年","Next"))
 	for i in 12:
 		var month := "%04d-%02d" % [year,i+1]
-		if month>g.today.left(7): break
+		var future: bool = month>g.today.left(7)
+		if future and h.colors.id!="south": break
 		var x := 45+i%3*214
 		var y := 284+i/3*185
 		var title := L.say("%d 月","%d") % (i+1)
+		if h.colors.id=="south":
+			h.hub.month_art(month,x,y,198,104).backdrop = true
+			Book.mount(h,Book.LABEL,x,y+102,198,54)
+			var status := L.say("未开放","Later") if future else "%d / %d" % [p.months.get(month,0),g.month_size(month)]
+			h.label(title+"  ·  "+status,y+100,56,22,x,198)
+			if future:
+				h.sheet(x,y,198,156,0,0,Color(h.colors.card,0.56))
+				continue
+			h.flat("",x,y,198,159,open.bind(month)).accessibility_name = month
+			if month==selected.left(7): Chop.place(h.panel,Chop.MILESTONE,1,x+140,y+8,48)
+			continue
 		var b = h.btn("",x,y,198,open.bind(month),159,month==selected.left(7))
 		b.accessibility_name = month
 		var color: Color = h.colors.onkey if month==selected.left(7) else h.colors.ink
@@ -75,6 +91,8 @@ func goal(month: String) -> String:
 	if count>=total: return L.say("本月画页完成","Month complete")
 	var target := mini(count/7+1,4)
 	var need: int = (total if target==4 else target*7)-count
+	if h.colors.id=="south":
+		return L.say("再 %d 天得「%s」印","%d more for %s seal") % [need,Chop.milestone_title(target)]
 	var trophy := L.t(h.hub.TROPHIES[target])
 	return L.say("再完成 %d 天得%s","%d more to %s") % [need,trophy]
 
@@ -88,22 +106,25 @@ func show_day(date: String) -> void:
 	selected = date
 	var prior_home: Callable = h.landing.bind("",h.preview_key) if h.preview_key and h.preview_key[0]==str(h.data.home_size) else h.home
 	h.screen("hub")
+	var south: bool = h.colors.id=="south"
+	if south: Book.bind_page(h)
 	h.hub_back = prior_home if h.hub.from_home else h.hub.profile
-	var back = h.flat("",22,4,137,80,h.hub_back)
+	var compact: bool = south and date.left(7)<g.today.left(7)
+	var back = h.flat("",22,4,73 if compact else 137,80,h.hub_back)
 	back.accessibility_name = L.t("返回")
-	h.label("返回",4,80,25,72,84)
+	if not compact: h.label("返回",4,80,25,72,84)
 	var ink: Color = h.colors.ink
 	back.draw.connect(func():
 		back.draw_line(Vector2(12,40),Vector2(45,40),ink,3,true)
 		back.draw_polyline(PackedVector2Array([Vector2(26,26),Vector2(12,40),Vector2(26,54)]),ink,3,true)
 	)
-	h.label("挑战日历",0,88,37,180,360)
+	h.label(L.say("江南游记","Jiangnan Journal") if south else "挑战日历",0,88,34 if south else 37,180,360)
 	var month := date.left(7)
 	var first := month+"-01"
 	var total: int = g.month_size(month)
 	var monday: int = (Time.get_datetime_dict_from_datetime_string(first,true).weekday+6)%7
 	var rows: int = (total+monday+6)/7
-	var depth := clampi((h.panel_height()-755)/rows,69,107)
+	var depth := clampi((h.panel_height()-(862 if south else 755))/rows,69,107)
 	var grid_top: int = h.panel_height()-309-rows*depth
 	var art_height := grid_top-288
 	var prior: String = g.shift(first,-1).left(7)
@@ -111,24 +132,31 @@ func show_day(date: String) -> void:
 	calendar_panel = h.panel
 	touch_at = Vector2.INF
 	var history: bool = month<g.today.left(7)
-	h.flat("每日任务",524,6,165,75,h.hub.tasks.bind(show_day.bind(date)),"",24)
-	if history: h.flat(L.say("今天","Today"),162,6,96,75,open,"",23).add_theme_color_override("font_color",h.colors.key)
+	h.flat("每日任务",524,6,165,75,open_tasks,"",24)
+	if history: h.flat(L.say("今天","Today"),96 if compact else 162,6,96,75,open,"",23).add_theme_color_override("font_color",h.colors.key)
 	if month>"1970-01": arrow(36,90,false,open.bind(prior),"上月")
 	var title := month if L.english else "%s年%d月" % [month.left(4),int(month.right(2))]
 	h.flat(title,156,90,408,72,choose.bind(int(month.left(4))),"down",30,25)
 	if history: arrow(572,90,true,open.bind(later),"下月")
 	art = h.hub.month_art(month,36,164,648,art_height)
+	if south: art.bind_scroll()
 	h.flat("",36,164,648,art_height,open_selected).accessibility_name = Art.title(month,h.colors.id)
 	var count: int = p.months.get(month,0)
-	h.flat(L.say("我的背景","Backdrops"),524,grid_top-124,166,72,h.hub.backgrounds.bind(show_day.bind(date),int(month.left(4))),"",23).add_theme_color_override("font_color",h.colors.key)
-	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"trophy",22)
+	h.flat(L.say("我的背景","Backdrops"),524,grid_top-124,166,72,open_scenes,"",23).add_theme_color_override("font_color",h.colors.key)
+	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"" if south else "trophy",23 if south else 22)
 	h.sheet(521,grid_top-103,2,30,1,0,h.colors.edge)
 	h.sheet(33,grid_top-51,654,rows*depth+54,21,0,h.colors.card)
+	if south:
+		h.sheet(44,grid_top-50,632,49,3,0,h.colors.peer)
+		for row in rows:
+			h.sheet(46,grid_top+depth*(row+1)-1,628,1,0,0,h.colors.edge)
 	for i in 7:
 		h.label(L.t("一二三四五六日")[i],grid_top-50,50,23,38+i*92,92).add_theme_color_override("font_color",h.colors.soft)
 	marker = h.sheet(0,0,82,depth-8,21,0,h.colors.peer)
+	if south: marker.add_theme_stylebox_override("panel",h.Kit.box(h.colors.peer,9,Chop.GOLD,2))
 	details.clear()
 	positions.clear()
+	impressions.clear()
 	for i in total:
 		var d := month+"-%02d" % (i+1)
 		var j := i+monday
@@ -144,15 +172,19 @@ func show_day(date: String) -> void:
 		if d==g.today:
 			h.sheet(x+11,y+3,10,depth*0.38,3,0,h.colors.pop)
 		if h.data.days.has(d):
-			date_stamp(Vector2(x+61,y+depth-33),25)
+			if south:
+				var side := mini(depth-17,59)
+				impressions[d] = Chop.place(h.panel,Chop.DAY,i+1,x+(92-side)/2,y+(depth-side)/2,side)
+			else: date_stamp(Vector2(x+61,y+depth-33),25)
 		if h.data.games.has(h.daily_id(d)):
-			h.sheet(x+29,y+depth-14,30,5,2,0,h.colors.key)
-	if count==total:
+			h.sheet(x+29,y+depth-(9 if south else 14),30,5,2,0,h.colors.key)
+	if count==total and not south:
 		h.hub.seal(int(month.left(4)),int(month.right(2)),42,169,86)
 	pick(date)
 
 func summary(month: String) -> String:
 	var count: int = p.months.get(month,0)
+	if h.colors.id=="south": return L.say("已盖 %d 枚  ·  ","%d stamps  ·  ") % count+goal(month)
 	return L.say("已完成 %d 天  ·  ","%d completed  ·  ") % count+goal(month)
 
 func date_stamp(pos: Vector2,side: int) -> void:
@@ -174,6 +206,12 @@ func pick(date: String) -> void:
 
 func open_selected() -> void:
 	collection(selected.left(7),show_day.bind(selected))
+
+func open_tasks() -> void:
+	h.hub.tasks(show_day.bind(selected))
+
+func open_scenes() -> void:
+	h.hub.backgrounds(show_day.bind(selected),int(selected.left(4)))
 
 func action(date: String) -> String:
 	var id: String = h.daily_id(date)
@@ -197,6 +235,7 @@ func detail(date: String,top: int) -> void:
 	if done:
 		var stars: int = p.day_stars.get(date,0)
 		var line := L.say("已完成","Completed")
+		if h.colors.id=="south": line = L.say("已盖印","Stamped")
 		if stars: line += L.say("  ·  %d 星","  ·  %d stars") % stars
 		status = line+("\n"+status if status else "")
 	elif not playing:
@@ -229,9 +268,10 @@ func sheet(date: String) -> void:
 	var start: int = h.panel.get_child_count()
 	h.sheet(12,top,696,552,42,0,h.colors.bg)
 	h.sheet(315,top+17,90,7,3,0,h.colors.edge)
-	h.label("每日挑战",top+33,74,35)
+	var south: bool = h.colors.id=="south"
+	h.label(L.say("江南游记","Jiangnan Journal") if south else "每日挑战",top+33,74,35)
 	h.flat("",603,top+27,87,70,close,"cross").accessibility_name = L.say("收起","Dismiss")
-	h.flat(summary(date.left(7)),34,top+100,652,81,show_day.bind(date),"trophy",25)
+	h.flat(summary(date.left(7)),34,top+100,652,81,show_day.bind(date),"book-open" if south else "trophy",25)
 	detail(date,top+200)
 	for child in h.panel.get_children().slice(start): child.reparent(surface,false)
 	# Keep the input shield and the scrim fixed over the whole home screen.
@@ -271,18 +311,26 @@ func after_daily(id: String) -> void:
 	var done_text := summary(month)
 	if milestone:
 		done_text = L.say("第 %d 天  ·  获得%s！","Day %d  ·  %s earned!") % [count,L.t(h.hub.TROPHIES[milestone])]
-	var before := Art.new(month,h.colors.id,count-1,false,h.colors.dark)
+		if h.colors.id=="south": done_text = L.say("第 %d 天  ·  盖上「%s」印","Day %d  ·  %s seal earned") % [count,Chop.milestone_title(milestone)]
+	var south: bool = h.colors.id=="south"
+	var before := Art.new(month,h.colors.id,count-1,false,h.colors.dark,0.0,South.context(h,month) if south else {})
 	before.position = art.position
 	before.size = art.size
 	h.panel.add_child(before)
+	if south:
+		before.bind_scroll()
+		if impressions.has(date): impressions[date].hide()
 	info.text = L.say("已完成 %d 天","%d completed") % (count-1)
 	var moving := Control.new()
 	moving.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.panel.add_child(moving)
 	var start: int = h.panel.get_child_count()
-	h.sheet(-49,-50,98,100,18,9,h.colors.peer)
-	h.label(str(int(date.right(2))),-34,68,33,-34,68)
-	date_stamp(Vector2(12,9),34)
+	if south:
+		Chop.place(h.panel,Chop.DAY,int(date.right(2)),-48,-48,96)
+	else:
+		h.sheet(-49,-50,98,100,18,9,h.colors.peer)
+		h.label(str(int(date.right(2))),-34,68,33,-34,68)
+		date_stamp(Vector2(12,9),34)
 	for child in h.panel.get_children().slice(start): child.reparent(moving,false)
 	moving.position = Vector2(360,h.panel_height()-194)
 	moving.rotation = -0.18
@@ -306,13 +354,17 @@ func after_daily(id: String) -> void:
 	tween.tween_callback(finish).set_delay(0.8)
 
 func finish_stamp(caption: String,before: Control,moving: Control,overlay: Button) -> void:
+	if impressions.has(selected): impressions[selected].show()
 	info.text = caption
 	before.queue_free()
 	moving.queue_free()
 	overlay.queue_free()
 
 func collection(month: String, back: Callable) -> void:
-	h.hub.page(Art.title(month,h.colors.id),back)
+	h.hub.page(L.say("月度画卷","Monthly painting") if h.skins.current()=="south" else Art.title(month,h.colors.id),back)
+	if h.colors.id=="south":
+		southern_collection(month,back)
+		return
 	var total: int = g.month_size(month)
 	var count: int = p.months.get(month,0)
 	var index := int(month.right(2))
@@ -351,3 +403,43 @@ func collection(month: String, back: Callable) -> void:
 	y += 103
 	h.btn("挑战日历",45,y,303,open.bind(month),80,false,26)
 	h.btn("全勤徽章",366,y,305,h.hub.cups.bind(year),80,false,26)
+
+func southern_collection(month: String, back: Callable) -> void:
+	var total: int = g.month_size(month)
+	var count: int = p.months.get(month,0)
+	var extra: int = h.panel_height()-1280
+	var year := int(month.left(4))
+	var image = h.hub.month_art(month,41,119,638,398)
+	image.bind_scroll(false)
+	h.flat("",41,119,638,398,h.hub.preview_backdrop.bind(month,collection.bind(month,back))).accessibility_name = L.say("预览画卷","View painting")
+	var line := L.say("%s    ·    印章 %d / %d","%s    ·    Stamps %d / %d") % [month,count,total]
+	h.label(line,524,73,31)
+	var y := 610+extra/5
+	var targets := [7,14,21,total]
+	for i in 4:
+		var target: int = targets[i]
+		var earned := count>=target
+		var x := 51+i*158
+		Chop.place(h.panel,Chop.MILESTONE,i+1,x+17,y,108,earned)
+		h.label(Chop.milestone_title(i+1),y+118,48,25,x,142)
+		h.label(h.hub.TROPHIES[i+1],y+165,44,21,x,142).add_theme_color_override("font_color",h.colors.soft)
+		h.sheet(x+8,y+222,126,7,3,0,h.colors.edge)
+		if count: h.sheet(x+8,y+222,126.0*mini(count,target)/target,7,3,0,Chop.GOLD if earned else h.colors.key)
+		h.label("%d / %d" % [mini(count,target),target],y+236,45,22,x,142)
+	y += 293+extra/4
+	if p.calendar_awards.has(month):
+		var applied: bool = h.data.wallpaper==month
+		if p.editions.has(month): h.label(L.say("画卷入藏于 ","Collected ")+p.editions[month],y,61,25)
+		var text := L.say("恢复首页默认场景","Restore home scene") if applied else L.say("用作首页背景","Set as home scene")
+		h.menu(text,y+77,h.hub.wallpaper.bind("" if applied else month),true)
+	else:
+		var end := int(g.today.right(2))-1 if month==g.today.left(7) else total
+		var remaining := 0
+		for i in end:
+			if not h.data.days.has(month+"-%02d" % (i+1)): remaining += 1
+		var caption := L.say("还有 %d 天可以补做","%d past challenges available") % remaining if remaining else goal(month)
+		h.label(caption,y,62,27)
+		h.label(L.say("本月每天都盖上印章，即可收藏这幅画。","Stamp every day of the month to collect this painting."),y+70,83,24,50,620)
+	y += 189+extra/3
+	h.btn("挑战日历",45,y,303,open.bind(month),83,false,26)
+	h.btn(L.say("江南印谱","Jiangnan seals"),366,y,305,h.hub.cups.bind(year),83,true,26)

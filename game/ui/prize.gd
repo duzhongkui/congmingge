@@ -19,10 +19,14 @@ var more := false
 var special := false
 var boost := 1.0
 
-func _init(skin: Dictionary, earned: Dictionary) -> void:
+const RIVER_SEAL = preload("res://themes/art/journeys/south_seal.svg")
+var river_night := false
+
+func _init(skin: Dictionary, earned: Dictionary,river: Dictionary={}) -> void:
 	palette = skin
 	if skin.id in Kit.JOURNEYS:
-		landscape = load("res://themes/art/"+Kit.BANNERS[skin.id]+".webp")
+		landscape = load(river.get("texture","res://themes/art/"+Kit.BANNERS[skin.id]+".webp"))
+		river_night = river.get("night",false)
 		mascot = load("res://themes/art/journeys/"+skin.id+".svg")
 	result = earned
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -109,7 +113,7 @@ func hero(center: Vector2,land: float) -> void:
 			for j in 10:
 				var x := (190+15*(j%3))*(1 if j%2 else -1)
 				draw_rect(Rect2(at+Vector2(x,72-15*j),Vector2.ONE*10),fg)
-		"south","north","abyss","arcana":
+		"north","abyss","arcana":
 			var kind: String = palette.id
 			draw_texture_rect_region(landscape,Rect2(69,at.y-71,582,144),Rect2(0,201,1080,267),Color(1,1,1,0.82))
 			if kind=="arcana":
@@ -124,12 +128,6 @@ func hero(center: Vector2,land: float) -> void:
 					var bubble := at+Vector2(165*sin(i*3.7),79-fposmod(31*i+time*49,158))
 					draw_circle(bubble,4+i%6,Color("dafdff"),false,2,true)
 			draw_texture_rect(mascot,Rect2(at-Vector2(127,102),Vector2(254,204)),false)
-			if kind=="south" and time>1.32:
-				var zoom := 1.0+0.4*(1.0-smoothstep(1.32,1.57,time))
-				draw_set_transform(center+Vector2(169,42),-0.14,Vector2.ONE*zoom)
-				box(Rect2(-43,-25,86,50),Color("b93326"),7)
-				draw_string(get_theme_default_font(),Vector2(-41,11),L.say("通关","WIN"),1,82,30,Color.WHITE)
-				draw_set_transform(Vector2.ZERO)
 		_:
 			draw_texture_rect(preload("res://themes/icons/trophy.svg"),Rect2(at-Vector2.ONE*99,Vector2.ONE*198),false,fg)
 			for side in [-1,1]:
@@ -187,8 +185,12 @@ func flourish(center: Vector2) -> void:
 
 func _draw() -> void:
 	var center := Vector2(360,239)
-	if not result.has("month"): hero(center,smoothstep(0.76,1.26,time))
-	burst(center)
+	if palette.id=="south":
+		if not result.has("month"): scroll_painting(center)
+		silk_thread()
+	else:
+		if not result.has("month"): hero(center,smoothstep(0.76,1.26,time))
+		burst(center)
 	flourish(center)
 	var flags := [true,result.clean,result.independent]
 	for i in 3:
@@ -205,4 +207,110 @@ func _draw() -> void:
 					var a := j*PI/2+time*1.8
 					var pt := at+Vector2.from_angle(a)*radius*1.11
 					draw_texture_rect(SPARKLE,Rect2(pt-Vector2(7,7),Vector2(14,14)),false,Color("ffba31"))
-		star(at,radius,flags[i] and phase>0,phase)
+		if palette.id=="south": gold_star(at,radius,flags[i] and phase>0,phase)
+		else: star(at,radius,flags[i] and phase>0,phase)
+
+# A silk-mounted handscroll. Both edges reveal the painting in place, so
+# neither the bridge nor the terrapin is ever stretched as the paper opens.
+func scroll_painting(center: Vector2) -> void:
+	var opened := smoothstep(0.95,1.52,time)
+	var half := lerpf(85,292,opened)
+	var brass := Color("dcb369")
+	var sea := Color("23665e")
+	var sheet := Rect2(360-half,144,half*2,190)
+	box(Rect2(sheet.position+Vector2(0,5),sheet.size),Color("553827",0.18),4)
+	draw_rect(sheet,sea)
+	for top in [146,324]:
+		draw_line(Vector2(sheet.position.x,top),Vector2(sheet.end.x,top),brass,1.6)
+		for i in range(-20,21):
+			var x := 360+i*14
+			if absf(x-360)+6>half: continue
+			var pt := Vector2(x,top+4)
+			draw_polyline([pt-Vector2(6,0),pt+Vector2(0,-2),pt+Vector2(6,0),pt+Vector2(0,2),pt-Vector2(6,0)],Color("edcf8c",0.6),0.9,true)
+	var extent := half-7
+	var paper := Rect2(360-extent,155,extent*2,168)
+	draw_rect(paper,Color("f7eaca"))
+	var dim := landscape.get_size()
+	var crop := Vector2(dim.x*extent/285.0,dim.x*168/570.0)
+	var src := Rect2(Vector2((dim.x-crop.x)*0.5,(dim.y-crop.y)*0.58),crop)
+	draw_texture_rect_region(landscape,paper,src,Color(1,1,1,smoothstep(1.0,1.39,time)))
+	draw_rect(paper,Color("f4d89d"),false,2.3)
+	for side in [-1,1]:
+		var x: float = 360+side*half
+		# A shifting highlight on the turned wooden roller.
+		for j in 8:
+			draw_rect(Rect2(x+side*(7+j*1.8)-1.1,149,2.2,182),Color("785335",0.17-j*0.02))
+		box(Rect2(x-9,134,18,210),Color("512e25"),4)
+		box(Rect2(x-6,134,8,210),Color("a96736"),3)
+		draw_rect(Rect2(x-4+2*sin(opened*TAU),135,2,208),Color("f5cc83"))
+		for y in [143,322]:
+			box(Rect2(x-12,y,24,13),Color("945324"),3)
+			box(Rect2(x-11,y+1,22,10),brass,3)
+			draw_rect(Rect2(x-5,y+1,6,10),Color("ffebaf"))
+			draw_rect(Rect2(x+6,y+1,3,10),Color("bb803f"))
+	var rise := smoothstep(1.17,1.5,time)
+	if rise>0:
+		var pos := Vector2(164,259+35*(1-rise))
+		var nod := sin(PI*rise)
+		for i in 3:
+			if [true,result.clean,result.independent][i]:
+				nod += sin(PI*smoothstep(1.30+i*0.26,1.56+i*0.26,time))*0.44
+		draw_set_transform(pos,0,Vector2(1,0.13))
+		draw_circle(Vector2(0,398),56,Color("133a36",0.37*rise),true,-1,true)
+		draw_set_transform(pos-Vector2.DOWN*10*nod*boost,-0.06*nod,Vector2(-1,1))
+		draw_texture_rect(mascot,Rect2(-82,-66,164,132),false,Color(Color("dbf1ef") if river_night else Color.WHITE,rise))
+		draw_set_transform(Vector2.ZERO)
+	# Stamp after the last earned star, including the solo-only two-star case.
+	var impact := 1.56+(0.52 if result.independent else 0.26 if result.clean else 0.0)
+	var fall := smoothstep(impact-0.19,impact,time)
+	if fall>0:
+		var spot := center+Vector2(208,-35*(1-fall))
+		var drop := 1+(1-fall)*0.83
+		draw_set_transform(spot,-0.076-(1.0-fall)*0.17,Vector2.ONE*drop)
+		box(Rect2(-38,-38,76,76),Color("fff1cf",fall),6)
+		draw_texture_rect(RIVER_SEAL,Rect2(-39,-39,78,78),false,Color(Color.WHITE,fall))
+		draw_set_transform(Vector2.ZERO)
+		var f := smoothstep(impact,impact+0.59,time)
+		if f>0 and f<1:
+			for i in (27 if more else 14):
+				var ray := Vector2.from_angle(i*2.3999)
+				var pt := spot+ray*(45+(20+8*(i%5))*f)+Vector2.DOWN*15*f*f
+				draw_circle(pt,1+i%3,Color("fcd17d",sin(PI*f)),true,-1,true)
+
+func silk_thread() -> void:
+	var cord := PackedVector2Array()
+	for i in 81:
+		var f := i/80.0
+		cord.append(Vector2(73+574*f,414+9*sin(TAU*2*f)+3*cos(TAU*6*f)))
+	draw_polyline(cord,Color("b38441",0.67),2,true)
+	for end in [cord[0],cord[-1]]:
+		draw_circle(end,7,Color("c28f47"),true,-1,true)
+		draw_circle(end,4,Color("ffe7a4"),true,-1,true)
+	# Each earned star carries a speck of gold from the river onto the cord.
+	for i in 3:
+		if not [true,result.clean,result.independent][i]: continue
+		var f := clampf((time-1.12-0.26*i)/0.37,0,1)
+		if f<=0 or f>=1: continue
+		for j in 14:
+			var v := maxf(0,f-j*0.026)
+			var p := Vector2(191,282).lerp(Vector2(192+168*i,414),v)
+			p += Vector2(35*sin(v*PI),-51*sin(v*PI))
+			draw_circle(p,7-0.4*j,Color("ffe485",(1-j/14.0)*sin(PI*f)),true,-1,true)
+
+func gold_star(at: Vector2,radius: float,lit: bool,phase: float) -> void:
+	var r := radius*(0.78+0.125*boost*sin(PI*phase))
+	var edge := PackedVector2Array()
+	for i in 10:
+		edge.append(at+Vector2.from_angle(i*PI/5-PI/2)*r*(0.51 if i%2 else 1))
+	edge.append(edge[0])
+	var mount: Color = Color("a1692d") if lit else palette.edge
+	draw_polyline(edge,mount,7,true)
+	if lit:
+		var tones := ["fff3ad","f5b342","ffd964","db8d28","ffd567","e09630","ffe687","ecac42","fff4ba","ffdb78"]
+		for j in 10:
+			draw_colored_polygon([at,edge[j],edge[j+1]],Color(tones[j]))
+		draw_polyline(edge,Color("ffecae"),2,true)
+		draw_texture_rect(SPARKLE,Rect2(at-Vector2.ONE*8,Vector2.ONE*16),false,Color("fff8d8"))
+	else:
+		draw_colored_polygon(edge,palette.card)
+		draw_polyline(edge,palette.soft,2,true)

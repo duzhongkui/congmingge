@@ -45,7 +45,7 @@ func show(offset:=0) -> void:
 		var state := L.say("已开放","Open") if item.got else L.say("锁定","Locked")
 		if report.has(key): state = "PASS" if report[key] else "FAIL"
 		h.sheet(40,y,640,83,20,0,h.colors.card)
-		h.label("Lv.%d" % item.lv,y,83,24,45,131)
+		h.label(L.say("首胜","First win") if item.skin=="handheld" else "Lv.%d" % item.lv,y,83,24,45,131)
 		h.label(item.name,y,83,25,180,322)
 		h.label(state,y,83,23,506,164).add_theme_color_override("font_color",h.colors.key if report.get(key,true) else h.colors.error)
 		h.flat("",40,y,640,83,preview.bind(item,area)).accessibility_name = item.name
@@ -61,9 +61,10 @@ func preview(item: Dictionary,area: ScrollContainer) -> void:
 
 func reset_at(xp: int) -> void:
 	h.dev.fixtures.fresh()
+	h.data.completed = int(xp>0)
 	h.growth.p.xp = xp
 	h.growth.evaluate()
-	h.skins.unlock()
+	h.skins.unlock(false)
 	h.growth.notices.clear()
 
 func apply_level(lv: int,last:=false) -> void:
@@ -100,14 +101,15 @@ func check(item: Dictionary) -> bool:
 	var data := fresh()
 	var g = model(data)
 	var lv: int = item.lv
-	g.p.xp = Growth.required_xp(lv)-1
+	g.p.xp = maxi(0,Growth.required_xp(lv)-1)
 	g.update_level()
 	var k := Kit.new(g)
-	if g.level!=lv-1: return false
+	if g.level!=maxi(1,lv-1): return false
 	if item.skin:
 		if k.apply(item.skin): return false
 	elif g.enabled(lv) or g.set_reward(lv,true): return false
 	g.notices.clear()
+	if item.skin=="handheld": data.completed = 1
 	advance(g,k,lv)
 	if g.level!=lv or not g.notices: return false
 	if item.skin:
@@ -130,10 +132,13 @@ func audit() -> Dictionary:
 	for item in h.hub.reward_list(): results[code(item)] = check(item)
 	var g = model(fresh())
 	var k := Kit.new(g)
+	g.data.completed = 1
 	advance(g,k,9)
+	g.p.new_themes.clear()
+	g.p.pending_collect.clear()
 	g.notices.clear()
 	advance(g,k,30)
-	results["9 → 30"] = k.owned.size()==7 and k.growth.p.new_themes.size()==4 and g.enabled(15) and g.enabled(25) and not g.enabled(40)
+	results["9 → 30"] = k.owned.size()==7 and k.growth.p.new_themes.size()==3 and g.enabled(15) and g.enabled(25) and not g.enabled(40)
 	advance(g,k,100)
 	var xp: int = g.p.xp
 	g.notices.clear()

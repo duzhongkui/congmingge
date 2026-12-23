@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="cin" x1="0" x2=".85" y1="0" y2="1">
+      <stop stop-color="#a93122"/><stop offset=".28" stop-color="#c44026"/><stop offset=".61" stop-color="#b3281b"/><stop offset="1" stop-color="#da5130"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#cin)" d="M8 3L32 2L30 4L43 3L115 2Q125 2 125 13L124 62L122 60L124 65L126 117L121 125L100 124L93 122L92 125L25 124L23 122L15 125L5 122L2 111L4 71L3 15Q2 4 8 3Z"/>
+  <g stroke="#fff1cf" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="2.6" d="M8 58V12Q8 8 14 8L52 7M59 8H115Q120 8 120 13L119 54M120 62V111L117 119H78M70 120H14L9 117L8 65"/>
+    <g stroke-width="4.5">
+      <!-- 烟 -->
+      <path d="M77 15V33Q77 50 68 55M77 40Q81 44 84 54M68 20Q68 29 71 32M85 18Q84 27 79 31"/>
+      <path d="M90 16H113V54H90V16M95 28H108M102 22Q103 38 95 46M102 35L108 46"/>
+      <!-- 雨 -->
+      <path d="M68 70H113M69 113V81H112V107Q112 114 106 113H103M90 71V113M77 89L82 92M77 101L82 104M99 89L104 92M99 101L104 104"/>
+      <!-- 江 -->
+      <path d="M16 16Q22 16 25 22M15 30Q22 30 24 35M15 54Q25 53 26 43M33 17H56M44 17L43 52M30 53H56"/>
+      <!-- 南 -->
+      <path d="M15 73H56M36 66V80M16 113V81L55 80V109L52 113H48M27 87L31 93M44 87L41 93M24 94H47M24 102H47M36 94V113"/>
+    </g>
+  </g>
+  <g fill="#f8e3b8" opacity=".78"><circle cx="6" cy="94" r="1.4"/><circle cx="32" cy="121" r="1"/><circle cx="106" cy="60" r="2"/><circle cx="62" cy="74" r="1"/><circle cx="47" cy="32" r="1"/><circle cx="28" cy="11" r=".9"/><circle cx="118" cy="80" r="1.4"/><circle cx="87" cy="46" r="1"/></g>
+  <path fill="#ab3023" d="M11 28L19 31L12 30M89 90L97 92L88 93M45 50L42 53L41 49M110 21L117 23L114 20M82 14L75 16L72 15M29 115L23 104L26 113M117 71L123 78L116 75Z"/>
+</svg>

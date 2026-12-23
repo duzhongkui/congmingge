@@ -63,14 +63,87 @@ func fade(amount: float) -> void:
 
 var focus_step := {}
 var show_removals := false
+var coordinates := false
+var coordinate_links: Array[int] = []
+var named_axes: Array[int] = []
+var pointed := -1
+var point_strength := 0.0
+var pointing: Tween
+var reveal := 1.0
+var demonstration: Tween
+var hint_motion := false
 
 const SIDE := 648.0
 
+func show_hint_marks(moving: bool) -> void:
+	hint_motion = moving
+	if not moving or focus_step.is_empty(): return
+	reveal = 0.0
+	demonstration = create_tween()
+	demonstration.tween_method(func(t: float):
+		reveal = t
+		queue_redraw(),0.0,1.0,0.46)
+
+func finish_marks() -> void:
+	if demonstration: demonstration.kill()
+	reveal = 1.0
+	queue_redraw()
+
+func point_to(i: int) -> void:
+	if not coordinates or i<0 or i>=model.n*model.n: return
+	finish_marks()
+	if pointing: pointing.kill()
+	pointed = i
+	point_strength = 1.0
+	pointing = create_tween()
+	pointing.tween_interval(.24 if hint_motion else .85)
+	if hint_motion:
+		pointing.tween_method(func(t: float):
+			point_strength = t
+			queue_redraw(),1.0,0.0,.64)
+	pointing.tween_callback(func():
+		pointed = -1
+		point_strength = 0.0
+		queue_redraw())
+
+func draw_axes(n: int, step: float, ink: Color, base: Color) -> void:
+	var target: int = focus_step.get("target",-1)
+	var active := pointed if pointed>=0 else target
+	var accent: Color = skin.digit.lerp(ink,.27)
+	for axis in 2:
+		for k in n:
+			var center := (k+.5)*step
+			var at := Vector2(center,-23) if axis==0 else Vector2(-23,center)
+			var label := String.chr(65+k) if axis==0 else str(k+1)
+			var strong := active>=0 and (active%n if axis==0 else active/n)==k
+			var linked := (k if axis==0 else n+k) in named_axes
+			for i in coordinate_links:
+				if (i%n if axis==0 else i/n)==k:
+					linked = true
+					break
+			if strong or linked:
+				draw_circle(at,16,accent if strong else base.lerp(accent,.13),true,-1,true)
+			var color := base if strong else (accent if linked else ink.lerp(base,.28))
+			draw_string(note_font,at+Vector2(-19,8),label,HORIZONTAL_ALIGNMENT_CENTER,38,23,color)
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if coordinates:
+			finish_marks()
+			accept_event()
+			return
 		var p: Vector2 = event.position * model.n / SIDE
 		picked.emit(int(p.y)*model.n + int(p.x))
 		accept_event()
+
+# Hint marks never feed the player's notes or the undo stack.
+func display_notes(i: int) -> int:
+	var bits: int = model.visible_notes(i,prefs.get("link_notes",true))
+	if focus_step.is_empty(): return bits
+	if i in focus_step.get("note_cells",[]) or (show_removals and i==focus_step.target and focus_step.eliminate):
+		bits |= int(focus_step.get("context",{}).get(i,0))
+	for digit in focus_step.get("focus_digits",{}).get(i,[]): bits |= 1<<int(digit)
+	return bits
 
 func _draw() -> void:
 	var n: int = model.n
@@ -78,14 +151,16 @@ func _draw() -> void:
 	var dense := n>=7
 	var v: Array = model.state["values"]
 	var sel: int = model.selected
-	var bad: Dictionary = {} if preview_mode else model.conflicts(mode)
+	var bad: Dictionary = {} if preview_mode or coordinates else model.conflicts(mode)
 	var ink: Color = skin.ink
 	var base: Color = skin.card
 	var accent: Color = skin.digit
 	var style: int = prefs.get("debug_grid",2) if not preview_mode else 0
-	var highlight := style==2 and focus_step.is_empty() and not mini
+	var highlight := style==2 and focus_step.is_empty() and not mini and not coordinates
+	var stronger: bool = glow or prefs.get("debug_frame",false)
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*SIDE)
 	draw_rect(bounds,base)
+	if coordinates: draw_axes(n,step,ink,base)
 
 	var font := get_theme_default_font()
 	for i in n*n:
@@ -100,53 +175,60 @@ func _draw() -> void:
 			if bg.a==0: bg = base.lerp(tint,0.045+0.04*(cage[1][0]%2))
 		if highlight and same: bg = base.lerp(accent,0.075)
 		if locked_digit and v[i]==locked_digit: bg = base.lerp(skin.sel,0.62)
-		if i == sel: bg = base.lerp(accent,0.23) if highlight else skin.sel
+		if i == sel: bg = skin.sel.lerp(accent,.15) if stronger else skin.sel
+		if coordinates: bg = Color.TRANSPARENT
 		if not focus_step.is_empty():
 			bg = Color.TRANSPARENT
-			if i in focus_step.source_cells: bg = base.lerp(Color("78bfff"),0.45)
-			if i in focus_step.get("confirmed",[]): bg = base.lerp(Color("5fcf8f"),0.52)
-			if i == focus_step.target: bg = base.lerp(Color("ffbf39"),0.57)
+			var contrast := .65 if skin.dark else 1.0
+			if i in focus_step.source_cells: bg = base.lerp(Color("78bfff"),0.38*contrast)
+			if i in focus_step.get("confirmed",[]): bg = base.lerp(Color("5fcf8f"),0.42*contrast)
+			if i == focus_step.target: bg = base.lerp(Color("ffbf39"),0.51*contrast)
+		if i==pointed: bg = (base if bg.a==0 else bg).lerp(accent,.34*point_strength)
 		var light := 0.0
 		if wave>=0 and waves_from>=0:
 			var dist: int = i/n if skin.id=="handheld" else absi(i/n-waves_from/n)+absi(i%n-waves_from%n)
 			var max_dist: int = n-1 if skin.id=="handheld" else maxi(waves_from/n,n-1-waves_from/n)+maxi(waves_from%n,n-1-waves_from%n)
 			light = maxf(0,1.0-absf(wave*(max_dist+2.0)-dist-1.0)/1.6)
 			if light: draw_rect(Rect2(origin,Vector2.ONE*step),base.lerp(Color("93dcff" if skin.id=="orbit" else "ffce65"),light*0.58))
-		if i in lit: bg = (base if bg.a==0 else bg).lerp(accent,flash*0.5)
+		if i in lit and i!=sel: bg = (base if bg.a==0 else bg).lerp(accent,flash*0.5)
 		if preview_mode and skin.has("fixed_bg") and model.fixed(i):
 			draw_rect(Rect2(origin,Vector2.ONE*step),skin.fixed_bg)
 		if bg.a and not preview_mode: draw_rect(Rect2(origin,Vector2.ONE*step),bg)
-		if glow and sel==i:
-			for ring in 4:
-				var tint := Color(accent,(4-ring)*0.088)
-				draw_rect(Rect2(origin,Vector2.ONE*step).grow(-4-2*ring),tint,false,2,true)
-		if not preview_mode and prefs.get("debug_frame",false) and i==sel and focus_step.is_empty():
-			var inset := 4 if dense else 7
-			draw_rect(Rect2(origin+Vector2.ONE*inset,Vector2.ONE*(step-2*inset)),accent,false,3 if dense else 4)
 		if i in focus_step.get("conflict",[]):
-			draw_circle(origin+Vector2.ONE*step*0.5,step*0.38,skin.error,false,4,true)
-		if i in focus_step.get("confirmed",[]):
+			draw_circle(origin+Vector2.ONE*step*0.5,step*0.38,Color(skin.error,smoothstep(.46,1.0,reveal)),false,3,true)
+		if i in focus_step.get("confirmed",[]) and not (focus_step.get("ghost",{}).has(i) and model.visible_notes(i,prefs.get("link_notes",true))):
 			var mark := origin+Vector2(step-20,15)
 			draw_polyline([mark+Vector2(-6,0),mark+Vector2(-2,5),mark+Vector2(7,-5)],Color("128555"),3,true)
 		if bad.has(i):
 			draw_line(origin+Vector2(step*0.34,step*0.87),origin+Vector2(step*0.66,step*0.87),skin.error,3.0,true)
 
 		var clue: bool = i==cage[1][0] and not model.fixed(i)
-		var emphasize: bool = same and not preview_mode and focus_step.is_empty()
+		var ghost: bool = focus_step.get("ghost",{}).has(i)
+		var written: int = model.visible_notes(i,prefs.get("link_notes",true)) if not v[i] and not preview_mode else 0
+		var badge: bool = ghost and written!=0
+		var radius := clampf(step*.115,9,17)
+		var emphasize: bool = same and not preview_mode and not coordinates and focus_step.is_empty()
 		if clue:
 			var fs := clampi(roundi(step*0.23),18,31)
 			if preview_mode or mini: fs = clampi(roundi(step*0.26),21,36)
 			var margin := 6 if dense else 9
-			while fs>13 and font.get_string_size(cage[0],0,-1,fs).x>step-2*margin: fs-=1
+			while fs>13 and font.get_string_size(cage[0],0,-1,fs).x>step-2*margin-(2*radius if badge else 0.0): fs-=1
 			draw_string(font,origin+Vector2(margin,fs+(2 if dense else 5)),cage[0],0,-1,fs,ink if emphasize else skin.get("clue",ink))
-		if i in focus_step.get("ghost",{}):
+		if badge:
+			# Keep the pencil marks legible even on a cell used for a trial digit.
+			var origin_badge := origin+Vector2(step-radius-5,radius+4)
+			draw_circle(origin_badge,radius,Color("ad5813") if i==focus_step.get("assume",-1) else accent,true,-1,true)
+			draw_string(number_font,origin_badge+Vector2(-radius,radius*.53),str(focus_step.ghost[i]),1,2*radius,int(radius*1.6),Color.WHITE if i==focus_step.get("assume",-1) else base)
+		if ghost and not badge and not v[i]:
 			var assumed: bool = i==focus_step.get("assume",-1)
 			if assumed:
 				var box := Rect2(origin+Vector2.ONE*9,Vector2.ONE*(step-18))
 				var points := [box.position,box.position+Vector2.RIGHT*box.size.x,box.end,box.position+Vector2.DOWN*box.size.y]
 				for edge in 4: draw_dashed_line(points[edge],points[(edge+1)%4],Color("ad5813"),3,7)
 				if not dense and not clue: draw_string(font,origin+Vector2(0,27),preload("res://locale.gd").t("假设"),1,step,17,ink)
-			draw_string(number_font,origin+Vector2(0,step*0.76),str(focus_step.ghost[i]),1,step,int(step*0.41),ink if assumed else accent)
+			var alpha := smoothstep(0.0 if assumed else .18,.65,reveal)
+			var tint := Color(ink,.72*alpha) if assumed else Color(accent,alpha)
+			draw_string(number_font,origin+Vector2(0,step*0.76),str(focus_step.ghost[i]),1,step,int(step*0.41),tint)
 		elif v[i]:
 			var paint: Color = skin.error if bad.has(i) else (ink if model.fixed(i) else accent)
 			var bump := (landing if i==waves_from else 0.0)+0.14*light
@@ -157,10 +239,9 @@ func _draw() -> void:
 			if bump>0: draw_set_transform(Vector2.ZERO)
 		elif not preview_mode:
 			var cols := 2 if n<=4 else 3
-			var notes: int = model.visible_notes(i,prefs.get("link_notes",true)) if focus_step.is_empty() else 0
+			var notes := display_notes(i) if coordinates else written
 			var changed: int = note_changes.get(i,0) if note_phase<1 else 0
-			if show_removals:
-				notes = focus_step.get("context",{}).get(i,0)
+			var marked: Array = focus_step.get("focus_digits",{}).get(i,[])
 			for k in n:
 				var removed: bool = show_removals and focus_step.target == i and k+1 in focus_step.eliminate
 				if removed or (notes|changed) & (2 << k):
@@ -174,16 +255,21 @@ func _draw() -> void:
 						if dense: pos.y = origin.y+step-9-row_height*(2-k/3)
 						note_size = int(width*(0.8 if clue else 0.95)) if dense else clampi(int(step*0.21),21,33)
 					var color: Color = skin.note.lerp(ink,0.26 if emphasize else 0.0)
+					if coordinates and not (written & (2<<k)): color = accent
 					if changed & (2<<k):
 						if notes & (2<<k): color = Color("12904d").lerp(color,note_phase)
 						else: color = Color(skin.error,1.0-smoothstep(0.32,1.0,note_phase))
-					if k+1==locked_digit and focus_step.is_empty():
+					if k+1 in marked and i==focus_step.target and k+1 in focus_step.get("to_exclude",[]):
+						color = skin.error
+						draw_circle(pos+Vector2(width*0.5,-note_size*0.34),note_size*0.54,color,false,1.6,true)
+					elif (k+1==locked_digit and focus_step.is_empty()) or (k+1 in marked and not removed):
 						draw_circle(pos+Vector2(width*0.5,-note_size*0.34),note_size*0.53,accent)
 						color = base
 					draw_string(note_font,pos,str(k+1),1,width,note_size,skin.error if removed else color)
 					if removed:
 						var dy := -note_size*0.35
-						draw_line(pos+Vector2(3,dy),pos+Vector2(width-3,dy),skin.error,2 if dense else 3)
+						var strike := smoothstep(.35,1.0,reveal)
+						draw_line(pos+Vector2(3,dy),pos+Vector2(3+(width-6)*strike,dy),skin.error,2 if dense else 3)
 	var smooth: bool = style!=0 or skin.get("antialias_grid",false)
 	var strength: float = prefs.get("line_scale",1.0)
 	var thick := (3.7 if dense else 4.7)*strength
@@ -195,7 +281,7 @@ func _draw() -> void:
 		thin = 1.0*strength
 		boundary = boundary.lerp(base,0.31 if style==3 else 0.12)
 		grid = grid.lerp(base,0.16)
-	# Draw the active perimeter last so adjacent strokes cannot break its corners.
+	# The selection is a solid fill. Cage boundaries never change on selection.
 	for i in n*n:
 		var origin := Vector2(i%n,i/n)*step
 		var cage: Array = model.group[i]
@@ -206,21 +292,10 @@ func _draw() -> void:
 		if i>=n:
 			draw_line(origin,origin+Vector2.RIGHT*step,boundary if top else grid,thick if top else thin,smooth)
 	draw_rect(bounds,boundary,false,2.6*strength if style else thick,smooth)
-	if highlight:
-		var cells: Array = model.group[sel][1]
-		var width := 3.1*strength
-		for i in cells:
-			var corner := Vector2(i%n,i/n)*step
-			for d in 4:
-				var normal: Vector2 = [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT][d]
-				var next := Vector2(i%n,i/n)+normal
-				if next.x>=0 and next.x<n and int(next.y*n+next.x) in cells: continue
-				var center := corner+(Vector2.ONE+normal)*step*0.5
-				var tangent := normal.orthogonal()*(step+width)*0.5
-				draw_line(center-tangent,center+tangent,accent,width,true)
 	if trail and flash>0.0:
 		var f := clampf(1.0-flash/maxf(0.01,0.38*prefs.get("effects_strength",1.0)),0,1)
 		for i in lit:
+			if i==sel: continue
 			var center := (Vector2(i%n,i/n)+Vector2.ONE*0.5)*step
 			for j in 6:
 				var pt := center+Vector2.from_angle(TAU*j/6+f*0.37)*step*(0.24+0.24*f)

@@ -2,11 +2,14 @@ extends RefCounted
 
 const L = preload("res://locale.gd")
 const Kit = preload("res://themes/collection.gd")
+const Jiangnan = preload("res://themes/jiangnan.gd")
 var h
 var paused := false
+var credits
 
 func _init(host) -> void:
 	h = host
+	credits = preload("res://ui/credits.gd").new(host)
 
 func back() -> void:
 	h.settings(paused)
@@ -26,12 +29,17 @@ func open(pause_route: bool) -> void:
 		L.say("顶部运算提示","Show target"),L.say("区域计算过程","Cage arithmetic"),L.say("区域组合联动笔记","Link notes to combinations"),L.say("背景音乐","Music"),"输入音效","手机振动",
 		L.say("外观","Appearance"),"语言"]
 	var keys := ["mode","clean","advance","timer","show_target","region","link_notes","music","sound","buzz","appearance","lang"]
+	if c.id=="south":
+		keys.insert(9,"ambience")
+		names.insert(9,L.say("水乡环境音","Lake sounds"))
+		keys.insert(8,"songbook")
+		names.insert(8,L.say("江南曲目","River music"))
 	var appearances := [L.say("浅色","Light"),L.say("深色","Dark"),L.say("跟随系统","System")]
-	var values := {0:h.CHECKS[d.mode],10:appearances[d.appearance],11:"简体中文" if L.english else "English"}
-	var row: int = (h.panel_height()-570)/12
+	var values := {"mode":h.CHECKS[d.mode],"appearance":appearances[d.appearance],"lang":"简体中文" if L.english else "English"}
+	var row: int = (h.panel_height()-570)/keys.size()
 	var y := 98
 	for section in 2:
-		var count := 5 if section else 7
+		var count := keys.size()-7 if section else 7
 		h.sheet(36,y,648,62+count*row,29,7,c.card)
 		var cap = h.label("显示与声音" if section else "解题偏好",y,56,24,72,540)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -42,15 +50,24 @@ func open(pause_route: bool) -> void:
 			var i := section*7+offset
 			var k: String = keys[i]
 			if offset: h.sheet(66,y,588,1,0,0,c.edge)
+			if k=="songbook":
+				h.label(names[i],y,row,26,68,218).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+				var current := song_title(h.music.selection())
+				var entry = h.label(current+"  ›",y,row,24,286,361)
+				entry.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				entry.add_theme_color_override("font_color",c.key)
+				h.flat("",38,y,644,row,songbook).accessibility_name = names[i]+"  "+current
+				y += row
+				continue
 			var action: Callable = h.language.bind(paused) if k=="lang" else h.toggle.bind(k,paused)
-			if k in ["music","sound"]:
+			if k in ["music","sound","ambience"]:
 				audio_row(k,names[i],y,row,action)
 				y += row
 				continue
 			h.flat("",38,y,644,row,action).accessibility_name = L.t(names[i])
 			h.label(names[i],y,row,26,68,426).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			if values.has(i):
-				var choice = h.label(values[i],y,row,24,338,308)
+			if values.has(k):
+				var choice = h.label(values[k],y,row,24,338,308)
 				choice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				choice.add_theme_color_override("font_color",c.key)
 			else: h.switch_at(591,y+(row-34)/2,d[k])
@@ -64,10 +81,11 @@ func open(pause_route: bool) -> void:
 	var actions := [comfort,h.dev.backups.bind(back),h.gallery.open.bind(back),guide]
 	for i in 4:
 		h.btn(labels[i],36+i%2*334,y+i/2*84,314,actions[i],72,i==0,26)
-	h.flat("继续游戏" if paused else "返回首页",140,y+169,440,76,h.play if paused else h.home,"play" if paused else "home")
+	h.flat(L.say("关于","About"),36,y+169,314,76,credits.open,"badge")
+	h.flat("继续游戏" if paused else "返回首页",370,y+169,314,76,h.play if paused else h.home,"play" if paused else "home")
 
 func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -> void:
-	var volume := key+"_volume"
+	var volume := "ambient_volume" if key=="ambience" else key+"_volume"
 	var on: bool = h.data[key]
 	var color: Color = h.colors.key
 	h.label(title,y,row,26,68,168).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -101,13 +119,94 @@ func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -
 		display.call(value)
 		h.data[key] = value>0
 		if value>0: h.data[volume] = value/100.0
-		if key=="music": h.music.scene("settings")
+		if key in ["music","ambience"]:
+			if h.page=="songbook" and key=="music" and not value:
+				h.music.restore()
+				songbook.call_deferred()
+			else: h.music.scene(h.page)
 		else:
 			h.set_audio()
 			if value>0 and not h.sound_note.playing: h.sound_note.play()
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): h.persist()
 	)
 	slider.drag_ended.connect(func(_changed): h.persist())
+
+func song_title(id: String) -> String:
+	match id:
+		"day": return L.say("日景原曲","Day theme")
+		"night": return L.say("夜景原曲","Night theme")
+		"whisper": return L.say("枕水轻吟","Canal Lullaby")
+	return L.say("跟随昼夜","Follow day & night")
+
+func songbook() -> void:
+	h.screen("songbook")
+	h.heading(L.say("江南曲目","River music"),back)
+	var c: Dictionary = h.colors
+	var height: int = h.panel_height()
+	var visit := Jiangnan.context(h)
+	var chosen: String = h.music.selection()
+	var sample: String = h.music.sample_score
+	var details := {
+		"auto":L.say("随画卷切换日景、夜景","Switch with the scenery"),
+		"day":L.say("晨光水巷 · 笛声与琵琶","Daylight · Dizi and pipa"),
+		"night":L.say("灯影入河 · 二胡与筝","Lanterns · Erhu and zheng"),
+		"whisper":L.say("琵琶、洞箫与无词轻哼","Pipa, xiao and soft humming")}
+	h.sheet(36,103,648,205,26,7,c.card)
+	h.picture(visit.texture.trim_prefix("res://themes/"),53,120,272,170)
+	var status := L.say("正在试听","Preview") if sample else L.say("当前选择","Selected")
+	var title := song_title(sample if sample else chosen)
+	h.label(status,123,43,23,335,330).add_theme_color_override("font_color",c.soft)
+	h.label(title,162,67,32,335,330).add_theme_color_override("font_color",c.key)
+	var note := L.say("原创曲目  ·  2 分 40 秒","Original score  ·  2:40")
+	if sample and not h.data.music: note = L.say("仅试听，背景音乐已关","Preview only · Music is off")
+	h.label(note,234,48,22,335,330)
+	var y := 337
+	var step: int = (height-803)/4
+	h.sheet(36,y,648,step*4,26,7,c.card)
+	for id in h.music.SCORES:
+		var is_chosen: bool = chosen==id
+		if id!="auto": h.sheet(65,y,590,1,0,0,c.edge)
+		var mid := y+step/2
+		h.sheet(62,mid-16,32,32,16,0,c.key if is_chosen else c.edge)
+		if is_chosen: h.picture("icons/check.svg",66,mid-12,24,24).modulate = c.onkey
+		else: h.sheet(66,mid-12,24,24,12,0,c.card)
+		var name_label = h.label(song_title(id),mid-45,47,28,116,352)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if is_chosen: name_label.add_theme_color_override("font_color",c.key)
+		var description = h.label(details[id],mid+3,42,22,116,367)
+		description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		description.add_theme_color_override("font_color",c.soft)
+		h.flat("",38,y,442,step,pick_song.bind(id)).accessibility_name = song_title(id)
+		var preview := L.say("停止","Stop") if sample==id else L.say("试听","Preview")
+		var play_button = h.btn(preview,491,mid-34,160,preview_song.bind(id),68,sample==id,24)
+		play_button.accessibility_name = preview+" "+song_title(id)
+		y += step
+	y += 26
+	h.sheet(36,y,648,200,26,7,c.card)
+	for key in ["music","ambience"]:
+		if key=="ambience": h.sheet(65,y,590,1,0,0,c.edge)
+		audio_row(key,L.say("背景音乐","Music") if key=="music" else L.say("水乡环境音","Lake sounds"),y,100,toggle_song.bind(key))
+		y += 100
+	h.label(L.say("点曲名选用，试听不会改变当前选择。","Tap a title to select it. Preview keeps your choice."),y+5,72,23).add_theme_color_override("font_color",c.soft)
+	h.btn(L.say("完成","Done"),36,height-118,648,back,85,true,29)
+
+func pick_song(id: String) -> void:
+	if h.music.playing_sample and h.music.sample_score!=id: h.music.restore()
+	h.data.south_score = id
+	if h.music.playing_sample: h.music.keep_preview()
+	h.persist()
+	songbook()
+
+func preview_song(id: String) -> void:
+	if h.music.sample_score==id: h.music.restore()
+	else: h.music.audition("south",false,id)
+	songbook()
+
+func toggle_song(key: String) -> void:
+	h.switch_pref(key)
+	if key=="music" and not h.data.music: h.music.restore()
+	h.persist()
+	songbook()
 
 func comfort() -> void:
 	h.screen("comfort")

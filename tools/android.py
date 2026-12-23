@@ -10,6 +10,11 @@ from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile
 
+if __package__:
+    from .verify import JIANGNAN_TESTS, MARKERS
+else:
+    from verify import JIANGNAN_TESTS, MARKERS
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 SRC = ROOT / "game"
@@ -28,13 +33,63 @@ names = {key:f"_cg{i:03x}" for i,key in enumerate(symbols)}
 tokens = re.compile(r'"(?:[^"\\]|\\.)*"|#[^\n]*|\b[A-Za-z_]\w*\b')
 
 
-def run(*args):
+def run(*args, marker=None):
     proc = subprocess.run([ENGINE,"--headless","--path",str(stage),*args],
                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240)
     log = proc.stdout.decode("utf8",errors="replace")
-    if proc.returncode or "ERROR:" in log or ("--script" in args and "PASS " not in log and "DEV & backups OK" not in log):
+    if proc.returncode or "ERROR:" in log or (marker and marker not in log):
         (BUILD/"android-error.log").write_text(log,encoding="utf8")
         raise SystemExit(log[-6000:] if "ERROR:" not in log else log[max(0,log.index("ERROR:")-800):][:3000])
+
+
+def required_import(archive, source):
+    """Follow the exported .import mapping to the actual Godot resource."""
+    path = "assets/" + source + ".import"
+    mapping = archive.read(path).decode("utf8")
+    suffix = ".oggvorbisstr" if source.endswith(".ogg") else ".ctex"
+    prefix = ".godot/imported/" + Path(source).name + "-"
+    targets = re.findall(r'^path(?:\.[\w.]+)?="res://([^"]+)"', mapping, re.MULTILINE)
+    if not targets:
+        raise ValueError(f"Missing import mapping for {source}")
+    for target in targets:
+        if not target.startswith(prefix) or not target.endswith(suffix):
+            raise ValueError(f"Unexpected import mapping: {source} -> {target}")
+        info = archive.getinfo("assets/" + target)
+        if info.file_size == 0:
+            raise ValueError(f"Empty imported resource for {source}")
+    return targets
+
+
+def check_jiangnan(archive):
+    folder = "themes/art/journeys/"
+    for month in range(1, 14):
+        base = f"{folder}south{month}"
+        day = required_import(archive, base + ".webp")
+        night = required_import(archive, base + "_night.webp")
+        # A second file name alone does not prove the night artwork is distinct.
+        day_crc = {archive.getinfo("assets/" + target).CRC for target in day}
+        if any(archive.getinfo("assets/" + target).CRC in day_crc for target in night):
+            raise ValueError(f"Duplicated day and night artwork for {base}")
+    for image in ("calligraphy","south_mini","south_mini_night"):
+        required_import(archive, folder+image+".webp")
+    for image in ("south", "south_seal", "barge", "skiff", "fish_lantern"):
+        required_import(archive, f"{folder}{image}.svg")
+    for image in ("jade", "folding_fan", "silk_fan", "sachet"):
+        required_import(archive, f"progression/souvenirs/{image}.svg")
+    assert any(path.startswith("assets/progression/souvenirs/dye.gdshader") for path in archive.namelist())
+    for name in ("night_chords", "night_melody", "water", "rain",
+                 "whisper"):
+        required_import(archive, f"music/south_{name}.ogg")
+
+
+def check_notices(archive):
+    documents = ["licenses/Godot.txt", "licenses/Godot-thirdparty.txt", "licenses/Feather.txt",
+                 "themes/insignia/LICENSE.txt"]
+    documents.extend(f"themes/fonts/{name}-OFL.txt" for name in ("outfit","mashanzheng","fredoka","spacemono"))
+    for entry in documents:
+        original = (SRC/entry).read_bytes()
+        if not original.strip() or archive.read("assets/"+entry) != original:
+            raise ValueError(f"Missing or altered third-party notice: {entry}")
 
 
 BUILD.mkdir(exist_ok=True)
@@ -43,7 +98,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
     for f in SRC.rglob("*"):
         if not f.is_file() or ".godot" in f.parts or f.name=="bank.json":
             continue
-        if f.suffix not in {".gd",".godot",".tscn",".svg",".json",".webp",".ttf",".txt",".ogg",".png"} and f.name!="export_presets.cfg":
+        if f.suffix not in {".gd",".godot",".tscn",".svg",".json",".webp",".ttf",".txt",".ogg",".png",".gdshader"} and f.name!="export_presets.cfg":
             continue
         dest = stage/f.relative_to(SRC)
         dest.parent.mkdir(parents=True,exist_ok=True)
@@ -58,6 +113,14 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
                 options = options.replace("compress/mode=0","compress/mode=1").replace(
                     "compress/lossy_quality=0.7","compress/lossy_quality=0.92")
                 dest.with_suffix(".webp.import").write_text(options,encoding="utf8")
+    # Keep the authoring project's user:// directory intact. Only the Android
+    # fallback label changes, not the package id or the localized names.
+    config = stage/"project.godot"
+    settings = config.read_text(encoding="utf8")
+    localized = re.search(r'^"zh":\s*"([^"]+)"', settings, re.M)
+    if localized:
+        settings = re.sub(r'^config/name="[^"]*"$',lambda _: 'config/name="'+localized[1]+'"',settings,flags=re.M)
+        config.write_text(settings, encoding="utf8")
     grids = stage/"data/grids"
     grids.mkdir()
     bank = json.loads((SRC/"bank.json").read_text(encoding="utf8"))
@@ -65,12 +128,12 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         raw = json.dumps(rows,ensure_ascii=False,separators=(",",":")).encode()
         (grids/(group+".bin")).write_bytes(gzip.compress(raw,mtime=0))
     run("--import")
-    # Exercise the same bilingual play tests on the renamed code and packed grids.
-    for name in ("play", "lessons", "dev"):
+    # Run the same checks on the staged, renamed scripts and packed grids.
+    for name in ("play", "notes", "lessons", "hint_text", "hint_board", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
         test = (ROOT/f"tests/test_{name}.gd").read_text(encoding="utf8")
         script = stage/f"smoke_{name}.gd"
         script.write_text(tokens.sub(lambda m:names.get(m[0],m[0]),test),encoding="utf8")
-        run("--script",f"res://{script.name}","--quit-after","300")
+        run("--script",f"res://{script.name}","--quit-after","300",marker=MARKERS[name])
         script.unlink()
     # Publish only the verified build, so a failed export keeps the last working APK.
     draft = stage.parent / (stage.name + ".apk")
@@ -80,12 +143,15 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         assert not any(f.endswith((".gd",".py","bank.json")) or "/smoke_" in f for f in files)
         for entry in ("hints/coach.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
             assert "assets/"+entry in files, entry
-        for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc","themes/insignia/LICENSE.txt",
-                      "themes/fonts/fredoka-OFL.txt","themes/fonts/spacemono-OFL.txt"):
+        for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc",
+                      "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","ui/preferences.gdc","ui/credits.gdc","ui/prize.gdc",
+                      "progression/jiangnan_book.gdc","progression/jiangnan_seal.gdc","progression/keepsake.gdc","progression/honors.gdc"):
             assert "assets/"+entry in files, entry
         for theme in ("cafe","orbit","handheld","south","north","abyss","arcana"):
             for stem in ("chords","melody"):
-                assert any(f"/{theme}_{stem}.ogg-" in name and name.endswith(".oggvorbisstr") for name in files)
+                required_import(archive, f"music/{theme}_{stem}.ogg")
+        check_jiangnan(archive)
+        check_notices(archive)
         assert "res/mipmap-anydpi-v26/icon.xml" in files
         for suffix in ("","_foreground","_background","_monochrome"):
             assert "res/mipmap-xxxhdpi-v4/icon"+suffix+".webp" in files
@@ -105,4 +171,4 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
     if idsig.is_file():
         idsig.replace(target.with_suffix(".apk.idsig"))
     print("APK", target)
-print("Verified compiled scripts, theme audio, launcher icons and",len(bank),"compressed puzzle groups")
+print("Verified compiled scripts, 8 license texts, Jiangnan artwork, theme audio, launcher icons and",len(bank),"compressed puzzle groups")

@@ -9,6 +9,11 @@ var categories := []
 var tab := 0
 const Medal = preload("res://progression/medal.gd")
 const Seal = preload("res://progression/calendar_badge.gd")
+const Chop = preload("res://progression/jiangnan_seal.gd")
+const Book = preload("res://progression/jiangnan_book.gd")
+const Keepsake = preload("res://progression/keepsake.gd")
+const South = preload("res://themes/jiangnan.gd")
+var drawer := -1
 var section := 0
 var from_home := false
 const MonthArt = preload("res://progression/month_art.gd")
@@ -35,6 +40,7 @@ func rarity(index: int) -> String:
 
 func page(title: String, back: Callable) -> void:
 	h.screen("hub")
+	if h.colors.id=="south": Book.bind_page(h)
 	h.heading(title,back)
 	h.hub_back = back
 
@@ -61,7 +67,21 @@ func end_list(area: ScrollContainer, height: int, offset:=0) -> void:
 	if offset>0: area.set_deferred("scroll_vertical",offset)
 
 func achievements_title() -> String:
+	if drawer>=0:
+		var members := drawer_items(drawer)
+		return "%s  %d / %d" % [Keepsake.title(drawer),members.filter(func(a):return p.earned.has(a.id)).size(),members.size()]
+	if h.colors.id=="south": return L.say("江南珍藏   %d / %d","Keepsakes   %d / %d") % [g.active_earned(),g.catalog.size()]
 	return "%s  %d / %d" % [L.t("成就"),g.active_earned(),g.catalog.size()]
+
+func drawer_items(index: int) -> Array:
+	var members: Array = g.catalog.filter(func(a):return Keepsake.family(a)==index)
+	for a in g.archived:
+		if p.earned.has(a.id) and Keepsake.family(a)==index: members.append(a)
+	return members
+
+func open_drawer(index: int) -> void:
+	drawer = index
+	select_tab(0)
 
 const Honors = preload("res://progression/honors.gd")
 var album_offset := 0
@@ -69,6 +89,7 @@ var album_offset := 0
 func profile() -> void:
 	g.roll(h.today())
 	from_home = false
+	drawer = -1
 	page("成就中心",h.home)
 	section = clampi(h.data.get("honors_layout",0),0,2)
 	Honors.new(self).draw(section)
@@ -82,8 +103,8 @@ func reward_list() -> Array:
 	var entries := []
 	for k in h.Kit.IDS:
 		var lv: int = h.Kit.META[k][5]
-		if lv<2: continue
-		entries.append({"lv":lv,"name":h.Kit.title(k),"got":g.level>=lv or h.skins.owned.has(k),"skin":k})
+		if lv<1: continue
+		entries.append({"lv":lv,"name":h.Kit.title(k),"got":h.skins.owned.has(k),"skin":k})
 	for lv in g.EXTRAS:
 		entries.append({"lv":lv,"name":g.extra(lv),"got":g.level>=lv,"skin":""})
 	entries.sort_custom(func(a,b): return a.lv<b.lv)
@@ -93,8 +114,7 @@ func next_reward() -> String:
 	for item in reward_list():
 		if not item.got:
 			var title: String = item.name
-			if item.lv==20 and not h.skins.owned.has("north") and not h.skins.owned.has("south"):
-				title = L.say("江南与塞北双主题","both landscapes")
+			if item.skin=="handheld": return L.say("首次通关解锁口袋掌机","First win unlocks Pocket Arcade")
 			return L.say("还差 %d EXP 解锁%s","%d XP to %s") % [maxi(0,g.required_xp(item.lv)-p.xp),title]
 	return L.t("已满级")
 
@@ -125,6 +145,8 @@ func emblem(parent: Control, kind: int, tier: int, x: int, y: int, side: int, cu
 	parent.add_child(icon)
 
 func medal(a: Dictionary,x: int,y: int,side: int,lit:=true) -> Control:
+	if h.colors.id=="south":
+		return Keepsake.place(h,Keepsake.family(a),x,y,side,lit,a)
 	var icon = Medal.new(categories.find(a.category),int(a.rarity),false,str(a.symbol),lit)
 	icon.position = Vector2(x,y)
 	icon.size = Vector2.ONE*side
@@ -133,6 +155,9 @@ func medal(a: Dictionary,x: int,y: int,side: int,lit:=true) -> Control:
 
 func seal(year: int,month: int,x: int,y: int,side: int) -> void:
 	var id := str(year) if not month else "%04d-%02d" % [year,month]
+	if h.colors.id=="south":
+		Chop.place(h.panel,Chop.EDITION,month,x,y,side,p.calendar_awards.has(id),year)
+		return
 	var badge := Seal.new(year,month,p.calendar_awards.has(id))
 	badge.size = Vector2.ONE*side
 	badge.position = Vector2(x,y)
@@ -140,13 +165,14 @@ func seal(year: int,month: int,x: int,y: int,side: int) -> void:
 
 func cups(year:=0,offset:=0) -> void:
 	if not year: year = int(g.today.left(4))
-	page("全勤徽章",h.home if from_home else profile)
+	var south: bool = h.skins.current()=="south"
+	page(L.say("江南印谱","Jiangnan seals") if south else "全勤徽章",h.home if from_home else profile)
 	var now: String = g.today.left(7)
 	var count: int = g.full_months(str(year))
 	var c: Dictionary = h.colors
 	var art := month_art(str(year),37,102,646,187)
 	art.backdrop = true
-	h.sheet(37,102,646,187,0,0,Color("101b37",0.42))
+	h.sheet(37,102,646,187,0,0,Color("153632",0.52) if south else Color("101b37",0.42))
 	seal(year,0,62,111,164)
 	var heading = h.label("%d  ·  %s" % [year,L.t("年度大师")],116,60,34,228,411)
 	var caption = h.label(L.say("已收集  %d / 12","Collected  %d / 12") % count,180,48,25,228,411)
@@ -168,9 +194,16 @@ func cups(year:=0,offset:=0) -> void:
 		var full: bool = p.calendar_awards.has(month)
 		var current := now==month
 		var future := month>now
-		h.sheet(x,y,206,slot-15,23,0,c.key if current else c.card)
-		if current: h.sheet(x+3,y+3,200,slot-21,21,0,c.peer)
+		if south:
+			month_art(month,x+3,y+3,200,slot-21).backdrop = true
+			h.sheet(x+3,y+3,200,slot-21,0,0,Color(c.card,0.36 if full else 0.59))
+			Book.mount(h,Book.LABEL,x+4,y+slot-64,198,46)
+			if current: h.sheet(x+8,y+3,12,39,1,0,Chop.RED)
+		else:
+			h.sheet(x,y,206,slot-15,23,0,c.key if current else c.card)
+			if current: h.sheet(x+3,y+3,200,slot-21,21,0,c.peer)
 		var size := mini(141,slot-76)
+		if south: size = mini(120,slot-84)
 		var top := y+(slot-15-size-40)/2
 		seal(year,i+1,x+103-size/2,top-3,size)
 		var badge: Control = h.panel.get_child(-1)
@@ -184,7 +217,7 @@ func cups(year:=0,offset:=0) -> void:
 		var status := L.say("已集齐","Earned") if full else ("%d / %d" % [days,g.month_size(month)])
 		if future: status = L.say("未开放","Later")
 		if not days and not future and not full: status = L.say("待挑战","Unplayed")
-		h.label(title+"  ·  "+status,top+size+1,44,22,x,206).add_theme_color_override("font_color",c.key if full or current else c.soft if future else c.ink)
+		h.label(title+"  ·  "+status,y+slot-64 if south else top+size+1,44,22,x,206).add_theme_color_override("font_color",c.key if full or current else c.soft if future else c.ink)
 		if not future:
 			var hit = h.flat("",x,y,206,slot-15,open_month.bind(month,area))
 			hit.accessibility_name = month+" "+status
@@ -199,12 +232,26 @@ func annual(year: int,offset: int) -> void:
 	var back := cups.bind(year,offset)
 	page("年度大师",back)
 	var top: int = h.panel_height()/3
-	month_art(period,0,119,720,top).backdrop = true
-	seal(year,0,210,top-100,300)
+	if h.colors.id=="south":
+		top = 398
+		month_art(period,41,119,638,top).bind_scroll(false)
+		seal(year,0,485,top+3,161)
+	else:
+		month_art(period,0,119,720,top).backdrop = true
+		seal(year,0,210,top-100,300)
 	h.label("%s  ·  %s" % [year,MonthArt.title(period,h.colors.id)],top+223,72,36)
 	var info := L.say("已收集  %d / 12  枚月章","%d / 12 monthly badges") % g.full_months(period)
 	if p.editions.has(period): info = L.say("获得于  ","Earned  ")+p.editions[period]
 	h.label(info,top+315,62,28)
+	if h.colors.id=="south":
+		var start: int = top+404+(h.panel_height()-1280)/3
+		for i in 12:
+			var month := "%04d-%02d" % [year,i+1]
+			var x := 61+i%6*102
+			var y := start+i/6*99
+			seal(year,i+1,x,y,84)
+			if month<=g.today.left(7):
+				h.flat("",x-6,y-6,96,96,journal.collection.bind(month,annual.bind(year,offset))).accessibility_name = month
 	h.menu(L.say("年度限定背景","Annual backdrop"),h.panel_height()-262,preview_backdrop.bind(period,annual.bind(year,offset)),true)
 	h.menu("全勤徽章",h.panel_height()-143,back)
 
@@ -238,6 +285,9 @@ func detail(a, from_profile: bool) -> void:
 		p.unread.erase(a.id)
 		h.persist()
 	page(L.t("隐藏成就") if hidden else a.name,profile if from_profile else achievements)
+	if h.colors.id=="south" and not hidden:
+		keepsake_page(a,got)
+		return
 	h.sheet(34,271,652,305,29,0,h.colors.peer)
 	if hidden: h.picture("icons/lock.svg",300,125,120,120).modulate = h.colors.soft
 	if not hidden:
@@ -252,12 +302,46 @@ func detail(a, from_profile: bool) -> void:
 	if not got:
 		if a.metric=="horizons":
 			h.label(L.say("南方  %d/3     ·     北方  %d/3","South  %d/3     ·     North  %d/3") % [p.journeys.south.size(),p.journeys.north.size()],480)
-		if not hidden: h.label(L.t("进度 %d / %d") % [p.stats.get(a.metric,0),a.target],480)
+		elif not hidden: h.label(L.t("进度 %d / %d") % [p.stats.get(a.metric,0),a.target],480)
 		return
 	h.label(L.t("获得于 ")+p.earned[a.id],480)
-	h.menu(L.t("卸下称号") if p.title==a.id else L.t("佩戴称号"),660,wear.bind(a.id),true)
+	medal_actions(a,660)
+
+func keepsake_page(a: Dictionary,got: bool) -> void:
+	var family := Keepsake.family(a)
+	var extra: int = h.panel_height()-1280
+	var height := 403+extra/4
+	var period: String = p.earned.get(a.id,g.today).left(7)
+	if period.length()!=7: period = g.today.left(7)
+	month_art(period,41,118,638,height).backdrop = true
+	Book.mount(h,Book.CASE,41,118,638,height)
+	var side := int(height*0.78)
+	medal(a,360-side/2,118+(height-side)/2,side,got)
+	var y := 131+height+extra/8
+	h.label(Keepsake.title(family,true),y,68,35)
+	var grade := rarity(int(a.rarity))
+	if a.xp: grade += "    ·    +%d EXP" % a.xp
+	h.label(grade,y+65,49,25).add_theme_color_override("font_color",h.colors.key)
+	h.sheet(104,y+128,512,1,0,0,Chop.GOLD)
+	h.label(a.description,y+140,104,28,76,568)
+	var status := L.t("进度 %d / %d") % [mini(p.stats.get(a.metric,0),a.target),a.target]
+	if got: status = L.say("入藏于 ","Collected ")+p.earned[a.id]
+	Book.mount(h,Book.LABEL,161,y+261,398,62)
+	h.label(status,y+261,62,25,174,372).add_theme_color_override("font_color",h.colors.key)
+	if a.metric in ["mental","solo","practice"] or a.metric.begins_with("speed") or a.metric.begins_with("skill"):
+		h.label("无辅助要求不使用自动笔记、区域组合、提示和答案检查。",y+330,83,22,60,600)
+	y += 426+extra/3
+	if got:
+		medal_actions(a,y)
+	else:
+		h.menu(L.say("查看同类藏品","View this collection"),y,open_drawer.bind(family),true)
+
+func medal_actions(a: Dictionary,y: int) -> void:
+	h.menu(L.t("卸下称号") if p.title==a.id else L.t("佩戴称号"),y,wear.bind(a.id),true)
 	var title := L.t("取消展示") if a.id in p.pins else (L.t("替换最早展示的勋章") if p.pins.size()==3 else L.t("展示到档案"))
-	h.menu(title,780,pin.bind(a.id))
+	if h.colors.id=="south" and a.id not in p.pins and p.pins.size()==3:
+		title = L.say("替换最早展示的藏品","Replace oldest keepsake")
+	h.menu(title,y+120,pin.bind(a.id))
 
 func wear(id: String) -> void:
 	p.title = "" if p.title==id else id
@@ -431,6 +515,8 @@ func tasks(back:=Callable()) -> void:
 		var task: Dictionary = p.tasks[i]
 		var complete: bool = task.count==task.goal
 		h.sheet(40,y,640,depth-19,30,0,h.colors.peer if complete else h.colors.card)
+		if h.colors.id=="south" and complete:
+			Chop.place(h.panel,Chop.MILESTONE,i+1,84,y+depth/2,52)
 		h.label(g.task_label(task)+"    +%d EXP" % task.xp,y+10,depth/2,28)
 		h.label("%d / %d    %s" % [task.count,task.goal,L.t("已领取") if complete else L.t("进行中")],y+depth/2,52,25)
 		h.sheet(105,y+depth-43,510,7,3,0,h.colors.edge)
@@ -607,21 +693,27 @@ func thumbnail(id: String,x: int,y: int,side: int):
 func month_art(month: String,x: int,y: int,w: int,height: int,skin: String="",background:=false) -> Control:
 	var count: int = g.full_months(month) if month.length()==4 else p.months.get(month,0)
 	var strength: float = h.data.effects_strength if p.effects and not h.preview and (w>=430 or background) else 0.0
-	var scene := MonthArt.new(month,skin if skin else h.colors.id,count,p.calendar_awards.has(month),h.colors.dark,strength)
+	var style: String = skin if skin else h.colors.id
+	var context := South.context(h,month) if style=="south" else {}
+	if style=="south" and w<=360 and context.scene<=12:
+		context["thumbnail"] = South.thumbnail(context.scene,context.night)
+	var scene := MonthArt.new(month,style,count,p.calendar_awards.has(month),h.colors.dark,strength,context)
 	scene.backdrop = background
 	scene.position = Vector2(x,y)
 	scene.size = Vector2(w,height)
 	h.panel.add_child(scene)
 	return scene
 
-func backgrounds(back: Callable, year:=0, offset:=0) -> void:
+func backgrounds(back: Callable, year:=0, offset:=0, in_gallery:=false) -> void:
 	var now := int(g.today.left(4))
 	if year==0: year = int(h.data.wallpaper.left(4)) if h.data.wallpaper else now
-	page(L.say("我的背景","Backdrops"),back)
-	if year>1970: journal.arrow(40,104,false,backgrounds.bind(back,year-1),L.say("上年","Prev"))
-	if year<now: journal.arrow(568,104,true,backgrounds.bind(back,year+1),L.say("下年","Next"))
-	h.label("%d    ·    %d / 12" % [year,g.full_months(str(year))],103,72,31)
-	var area := begin_list(193,125)
+	page(L.say("我的装扮","My collection") if in_gallery else L.say("我的背景","Backdrops"),back)
+	var shift_y := 75 if in_gallery else 0
+	if in_gallery: h.gallery.collection_tabs(true)
+	if year>1970: journal.arrow(40,104+shift_y,false,backgrounds.bind(back,year-1,0,in_gallery),L.say("上年","Prev"))
+	if year<now: journal.arrow(568,104+shift_y,true,backgrounds.bind(back,year+1,0,in_gallery),L.say("下年","Next"))
+	h.label("%d    ·    %d / 12" % [year,g.full_months(str(year))],103+shift_y,72,31)
+	var area := begin_list(193+shift_y,125)
 	for i in 13:
 		var annual := i==12
 		var id := str(year) if annual else "%04d-%02d" % [year,i+1]
@@ -640,19 +732,21 @@ func backgrounds(back: Callable, year:=0, offset:=0) -> void:
 		var name := L.say("年度限定","Annual") if annual else "%02d" % (i+1)
 		h.label(name+"  ·  "+title,y+141,47,23,x+3,w-6)
 		var status := L.say("使用中","In use") if active else L.say("已获得","Owned")
+		if p.new_backdrops.has(id): status = L.say("● 新获得","● New")
 		if not got:
 			status = L.say("集齐 12 枚月徽章","Earn all 12 monthly badges") if annual else L.say("未解锁","Locked")
 		h.label(status,y+183,42,21,x,w).add_theme_color_override("font_color",h.colors.key if got else h.colors.soft)
-		var hit = h.flat("",x,y,w,232,open_backdrop.bind(id,area,back))
+		var hit = h.flat("",x,y,w,232,open_backdrop.bind(id,area,back,in_gallery))
 		hit.accessibility_name = id+" "+title+" "+status
 	end_list(area,1750,offset)
 	var reset = h.btn(L.say("恢复默认背景","Restore default"),43,h.panel_height()-108,634,wallpaper.bind(""),82,false,27)
 	reset.disabled = h.data.wallpaper.is_empty()
 
-func open_backdrop(id: String,area: ScrollContainer,back: Callable) -> void:
-	preview_backdrop(id,backgrounds.bind(back,int(id.left(4)),area.scroll_vertical))
+func open_backdrop(id: String,area: ScrollContainer,back: Callable,in_gallery:=false) -> void:
+	preview_backdrop(id,backgrounds.bind(back,int(id.left(4)),area.scroll_vertical,in_gallery))
 
 func preview_backdrop(id: String,back: Callable) -> void:
+	if g.seen_collectible(id): h.persist()
 	var got: bool = p.calendar_awards.has(id)
 	var active: bool = h.data.wallpaper==id
 	var title := MonthArt.title(id,h.colors.id)
@@ -689,6 +783,7 @@ func preview_backdrop(id: String,back: Callable) -> void:
 func wallpaper(period: String,notify:=true) -> void:
 	if period and not p.calendar_awards.has(period): return
 	var old: String = h.data.wallpaper
+	if period: g.seen_collectible(period)
 	h.data.wallpaper = period
 	h.orbit_preview = false
 	h.persist()

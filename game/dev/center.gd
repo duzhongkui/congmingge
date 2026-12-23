@@ -62,7 +62,8 @@ func back() -> bool:
 	if not active: return false
 	if is_instance_valid(overlay) and overlay.is_inside_tree() and overlay.collapse(): return true
 	if h.page=="dev":
-		if tab==0: exit()
+		if h.panel.get_meta("effects_menu",false): center()
+		elif tab==0: exit()
 		else: select(0)
 		return true
 	if h.page=="home":
@@ -372,7 +373,7 @@ func report() -> Dictionary:
 	if h.model:
 		var s: Dictionary = h.model.state
 		info.board = {"values":s["values"],"notes":s.notes,"selected":h.model.selected,"pencil":h.model.pencil,
-			"excluded":s.excluded,"errors":s.errors,"hints":s.hints,"aids":s.get("aids",[]),"mode":h.data.mode}
+			"automatic":s.automatic,"edited_notes":s.edited_notes,"excluded":s.excluded,"errors":s.errors,"hints":s.hints,"aids":s.get("aids",[]),"mode":h.data.mode}
 	if show_bounds and is_instance_valid(overlay): info.layout_warnings = overlay.inspector.issues.duplicate()
 	if h.lab.active: info.lab = {"index":h.lab.current,"targeted":h.lab.targeted,"step":h.proof_index}
 	return info

@@ -39,6 +39,7 @@ var lab = preload("res://hints/lab.gd").new(self)
 const DEFAULTS := {"games":{}, "wins":{}, "last":"", "dark":false, "clean":true,
 	"timer":true, "mode":1, "sound":true, "buzz":false, "days":{}, "completed":0,
 	"focus":false,"region":false,"note_scale":1.0,"line_scale":1.0,"peers":false,"appearance":0,
+	"ambience":true,"ambient_volume":0.4,"south_score":"auto",
 	"show_target":true,"music_volume":0.40,"sound_volume":0.75,"buzz_strength":0.6,"effects_strength":1.0,
 	"grace_ms":0,"favorites":{},"favorite_sources":{},"wallpaper":"","advance":false,"link_notes":true}
 var data := DEFAULTS.duplicate(true)
@@ -95,6 +96,7 @@ func _ready() -> void:
 			if saved is Dictionary and saved.get("games") is Dictionary:
 				recovered = path.ends_with(".bak")
 				data.merge(saved,true)
+				if not saved.has("ambience"): data.erase("ambience")
 				break
 	L.entries.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/en_progress.json")),true)
 	var base_theme := Theme.new()
@@ -127,6 +129,8 @@ func reload_profile(profile: Dictionary) -> void:
 	orbit_preview = false
 	data = DEFAULTS.duplicate(true)
 	data.merge(profile,true)
+	data.erase("south_hum")
+	if not profile.has("ambience"): data.ambience = data.sound and profile.get("music",true)
 	data.merge({"lang":"zh" if OS.get_locale_language()=="zh" else "en","music":true,
 		"intro":not data.games.is_empty() or data.completed>0 or data.has("growth")})
 	if not dev.active:
@@ -156,7 +160,7 @@ func reload_profile(profile: Dictionary) -> void:
 	hub_back = home
 	set_audio()
 
-func fit_panel() -> void:
+func fit_panel(initial:=false) -> void:
 	if not panel or not is_inside_tree() or size.x<=0 or size.y<=0: return
 	safe_rect = Rect2(Vector2.ZERO,size)
 	if OS.has_feature("mobile"):
@@ -176,6 +180,11 @@ func fit_panel() -> void:
 		var top: float = minf(dev.sim_top,safe_rect.size.y/3)
 		safe_rect.position.y += top
 		safe_rect.size.y -= top
+	# Lay out a tall phone using its usable height before scaling the controls.
+	# Otherwise reserving camera space can introduce a border on both sides.
+	if initial and not (dev.active and dev.sim_height) and page!="pause" and safe_rect.size.y<size.y:
+		var by_width := clampf(safe_rect.size.x/720.0,0.01,1.0)
+		panel.size.y = clampf(safe_rect.size.y/by_width,1280,1558)
 	var factor := minf(1.0,minf(safe_rect.size.x/panel.size.x,safe_rect.size.y/panel.size.y))
 	panel.scale = Vector2.ONE*factor
 	panel.position = safe_rect.get_center()-panel.size*factor/2
@@ -269,10 +278,12 @@ func screen(name_: String, sample_id: String="") -> void:
 	var height: float = dev.sim_height if dev.active and dev.sim_height else size.y
 	var compact := page=="pause"
 	panel.size = Vector2(720,1200 if compact else clampf(height,1280,1558))
-	fit_panel()
+	fit_panel(true)
 	RenderingServer.set_default_clear_color(colors.bg)
 	backdrop = SceneArt.new(colors,"home" if page=="peek" else page)
 	backdrop.focus = data.focus and name_=="play"
+	if colors.id=="south" and backdrop.page!="home" and not backdrop.focus:
+		backdrop.artwork = load(preload("res://themes/jiangnan.gd").context(self).texture)
 	panel.add_child(backdrop)
 	if page in ["pause","delete","reset","clear_notes"]: sheet(-1000,-1000,2720,3600,0,0,Color("11172c",0.39))
 	dev.attach()
@@ -390,7 +401,7 @@ func celebrate() -> void:
 	panel.add_child(burst)
 
 func open_themes() -> void:
-	gallery.open(home)
+	gallery.open(home,page=="home")
 
 func menu(title: String, y: int, action: Callable, active:=false) -> Button:
 	return btn(title,70,y,580,action,88,active)
@@ -508,6 +519,11 @@ func saved_for(n: int) -> String:
 func home(sample_id: String="") -> void:
 	landing(sample_id)
 
+func river_album(month: int,night: bool) -> void:
+	var view := SkyHome.new(self)
+	view.id = preview_key
+	preload("res://themes/river_home.gd").new(view).album(month,night)
+
 func switch_layout() -> void:
 	if page!="home" or not is_story(): return
 	for step in range(1,HOME_COUNT+1):
@@ -529,7 +545,7 @@ func previous_preview() -> void:
 
 func switch_pref(k: String) -> void:
 	data[k] = not data[k]
-	var volume: String = {"sound":"sound_volume","music":"music_volume","buzz":"buzz_strength"}.get(k,"")
+	var volume: String = {"sound":"sound_volume","music":"music_volume","ambience":"ambient_volume","buzz":"buzz_strength"}.get(k,"")
 	if volume and data[k] and data[volume]<=0:
 		data[volume] = DEFAULTS[volume]
 		set_audio()
@@ -577,7 +593,11 @@ func landing(sample_id: String="",id: String="",animate:=false) -> void:
 	var view := SkyHome.new(self)
 	view.draw_home(sample,id,resume,animate)
 	if trial: gallery.home_controls()
-	else: announce()
+	else:
+		var arrival := preload("res://themes/arrival.gd").new()
+		panel.add_child(arrival)
+		arrival.setup(self,panel.get_node("ThemePalette"))
+		if not arrival.active: announce()
 
 func swipe(event: InputEvent,id: String) -> void:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
@@ -863,7 +883,9 @@ func update_target() -> void:
 
 func game_header(where: String) -> int:
 	screen(where)
-	var top := SceneArt.board_top(panel.size.y)-(40 if where=="hint" else 0)
+	var hint_inset := 40+clampi(1330-panel_height(),0,12) if where=="hint" else 0
+	var top := SceneArt.board_top(panel.size.y)-hint_inset
+	var compact := clampi(1310-panel_height(),0,14) if where=="hint" else 0
 	var u := float(top)/176.0
 	var show: bool = where=="play" and data.show_target
 	target_label = null
@@ -906,11 +928,18 @@ func game_header(where: String) -> int:
 	board.region_visible = where=="combinations"
 	board.typeface = growth.p.font
 	board.trail = growth.enabled(25) and growth.p.effects and data.effects_strength>0
-	board.glow = growth.enabled(40) and growth.p.effects and data.effects_strength>0
+	board.glow = growth.enabled(40)
 	board.position = Vector2(36,top)
 	board.size = Vector2.ONE*648
+	if where=="hint":
+		board.coordinates = true
+		var mat: Panel = panel.get_node("BoardMat")
+		mat.size -= Vector2.ONE*compact
+		mat.position.x += compact/2.0
+		board.position += Vector2(32+compact/2.0,32)
+		board.scale = Vector2.ONE*(616-compact)/648.0
 	panel.add_child(board)
-	return SceneArt.deck_top(panel.size.y)+6-(40 if where=="hint" else 0)
+	return SceneArt.deck_top(panel.size.y)+6-hint_inset-compact
 
 func play() -> void:
 	if data.mode == 0: growth.assist(model.state,"即时纠错")
@@ -987,6 +1016,44 @@ func animate_card(parent: Control) -> void:
 	for node in panel.get_children().slice(panel.get_node("BottomCard").get_index()):
 		if node.name!="DeveloperOverlay": enter_sheet(node,26)
 
+func hint_text(text_: String) -> RichTextLabel:
+	var body := RichTextLabel.new()
+	body.name = "HintText"
+	body.fit_content = true
+	body.scroll_active = false
+	body.mouse_filter = Control.MOUSE_FILTER_PASS
+	body.add_theme_color_override("default_color",colors.ink)
+	body.add_theme_font_size_override("normal_font_size",27)
+	body.add_theme_font_override("normal_font",theme.default_font)
+	body.add_theme_constant_override("line_separation",6)
+	body.meta_underlined = true
+	body.meta_clicked.connect(board.point_to)
+	var n: int = board.model.n
+	for k in n:
+		var col_name := String.chr(65+k)
+		if (col_name+" 列") in text_ or ("column "+col_name) in text_:
+			board.named_axes.append(k)
+		if ("第 %d 行" % (k+1)) in text_ or ("row %d" % (k+1)) in text_:
+			board.named_axes.append(n+k)
+	var ref := RegEx.create_from_string("(?<![A-Za-z0-9])([A-I])([1-9])(?![A-Za-z0-9])")
+	var pos := 0
+	for hit in ref.search_all(text_):
+		var col := hit.get_string(1).unicode_at(0)-65
+		var row := int(hit.get_string(2))-1
+		if col>=n or row>=n: continue
+		var index := row*n+col
+		if not board.coordinate_links.has(index): board.coordinate_links.append(index)
+		body.add_text(text_.substr(pos,hit.get_start()-pos))
+		body.push_meta(index)
+		body.push_color(colors.key.lerp(colors.ink,.23))
+		body.add_text(hit.get_string())
+		body.pop()
+		body.pop()
+		pos = hit.get_end()
+	body.add_text(text_.substr(pos))
+	board.show_hint_marks(growth.p.effects and data.effects_strength>0)
+	return body
+
 func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 	var area := ScrollContainer.new()
 	area.position = Vector2(59,y)
@@ -994,15 +1061,20 @@ func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	area.scroll_deadzone = 8
 	panel.add_child(area)
-	var body := Label.new()
-	body.text = text_
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var body: Control
+	if page=="hint":
+		body = hint_text(text_)
+	else:
+		var plain := Label.new()
+		plain.text = text_
+		plain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		plain.add_theme_color_override("font_color",colors.ink)
+		plain.add_theme_font_size_override("font_size",27)
+		plain.add_theme_constant_override("line_spacing",6)
+		plain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body = plain
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_color_override("font_color",colors.ink)
-	body.add_theme_font_size_override("font_size",27)
-	body.add_theme_constant_override("line_spacing",6)
 	body.size.x = 580
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if scroll_gap:
 		var inset := MarginContainer.new()
 		inset.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1013,22 +1085,12 @@ func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 	else:
 		area.add_child(body)
 	if page=="hint":
-		# Expand only the reading region. The quiz and actions keep their anchors.
-		var needed := ceili(body.get_minimum_size().y)+10
-		var grow := clampi(needed-height,0,104)
-		if grow:
-			var mat: Panel = panel.get_node("BoardMat")
-			mat.size -= Vector2.ONE*grow
-			mat.position.x += grow/2.0
-			board.position.x += grow/2.0
-			board.scale = Vector2.ONE*(648-grow)/648.0
-			var card: Panel = panel.get_node("BottomCard")
-			card.size.y += grow
-			for node in panel.get_children().slice(card.get_index(),area.get_index()):
-				if node.position.y<y: node.position.y -= grow
-			area.position.y -= grow
-			area.size.y += grow
-		if needed>area.size.y:
+		# Keep the same cell under the reader's eye on every page of a proof.
+		var rich := body as RichTextLabel
+		if rich.get_content_height()>height:
+			rich.add_theme_font_size_override("normal_font_size",25)
+			rich.add_theme_constant_override("line_separation",3)
+		if rich.get_content_height()>height:
 			area.size.x = 573
 			var arrow := picture("icons/down.svg",636,area.position.y+area.size.y-34,26,26)
 			arrow.modulate = colors.key
@@ -1063,8 +1125,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if code==KEY_ESCAPE and page=="preview_end":
 		victory.close_preview()
 		return
-	if code==KEY_ESCAPE and page in ["comfort","guide"]:
+	if code==KEY_ESCAPE and page in ["comfort","guide","songbook"]:
 		settings(preferences.paused)
+		return
+	if code==KEY_ESCAPE and page=="credits":
+		preferences.credits.back()
 		return
 	if code==KEY_ESCAPE and page=="hub":
 		hub_back.call()
@@ -1235,11 +1300,21 @@ var note_down_at := -1
 func note_menu() -> void:
 	var y := bottom_card(game_header("notes"),"笔记管理","wand",play)
 	var ask: bool = model.visible_notes(model.selected,data.link_notes)!=0
-	var unit := (int(panel.size.y)-y-121)/(4 if ask else 3)
-	if ask: btn("询问候选数",58,y+82+3*unit,604,coach.inspect_note,unit-10,false,25)
-	for i in 3:
-		var action := fill_notes if not i else ask_clear.bind(i==2)
-		btn(["重新生成自动笔记","清空自动笔记","清空全部笔记"][i],58,y+82+i*unit,604,action,unit-10,i==0,27)
+	var unit := (panel_height()-y-151)/(3 if ask else 2)
+	var help := L.say("补充时会保留手动修改或清空过的格子。","Filling skips cells you edited or erased.")
+	label(help,y+74,40,22,43,634).add_theme_color_override("font_color",colors.soft)
+	btn("补充空白笔记",58,y+118,294,fill_notes,unit-10,true,26)
+	btn("重新生成全部笔记",368,y+118,294,ask_rebuild,unit-10,false,26)
+	btn("清空自动笔记",58,y+118+unit,294,ask_clear.bind(false),unit-10,false,26)
+	btn("清空全部笔记",368,y+118+unit,294,ask_clear.bind(true),unit-10,false,26)
+	if ask: btn("询问候选数",58,y+118+2*unit,604,coach.inspect_note,unit-10,false,25)
+
+func ask_rebuild() -> void:
+	modal_page("clear_notes")
+	confirmation("重新生成全部笔记",
+		L.say("将覆盖手写笔记，可能补回手动删除的数字。提示已排除的数字不会补回。可撤销。",
+			"Replaces handwritten notes and may restore digits you removed. Hint exclusions stay. You can undo this."),
+		note_menu,fill_notes.bind(true),L.say("确认重新生成","Rebuild"))
 
 func ask_clear(all_notes: bool) -> void:
 	modal_page("clear_notes")
@@ -1253,14 +1328,19 @@ func delete_notes(all_notes: bool) -> void:
 	play()
 	refresh(L.t("笔记已清理，可撤销。"))
 
-func fill_notes() -> void:
+func fill_notes(rebuild:=false) -> void:
 	grace_cell = -1
-	if page=="notes": play()
+	var counts: Dictionary = model.auto_notes(rebuild)
 	growth.assist(model.state,"自动笔记")
 	model.state.pencil_used = true
-	model.auto_notes()
+	if page in ["notes","clear_notes"]: play()
 	persist()
-	refresh(L.t("已保留手写笔记。长按「自动笔记」可清空。"))
+	var msg := L.say("无需更新笔记","Notes are up to date")
+	if counts.updated:
+		msg = L.say("已更新 %d 格","Updated %d cells") % counts.updated
+		if rebuild: msg = L.say("已重建 %d 格笔记，可撤销","Rebuilt %d cells · Undo available") % counts.updated
+	if counts.kept: msg += L.say("，你改过的 %d 格已保留"," · Kept %d edited cells") % counts.kept
+	refresh(msg)
 
 func combinations() -> void:
 	growth.assist(model.state,"区域组合")
@@ -1336,7 +1416,7 @@ func show_hint(stage: int,index:=0) -> void:
 	coach.show_level(stage,index)
 
 func close_hint() -> void:
-	if coach.frame_index>=0: coach.back_to_step()
+	if coach.frame_index>0: coach.render(coach.frame_index-1)
 	else: coach.close()
 
 func apply_hint() -> void:
@@ -1538,6 +1618,7 @@ func _notification(what: int) -> void:
 			"delete": ongoing(games_offset)
 			"pause","combinations","notes": play()
 			"hint": close_hint()
-			"comfort","guide": settings(preferences.paused)
+			"comfort","guide","songbook": settings(preferences.paused)
+			"credits": preferences.credits.back()
 			"options": pause_game()
 			_: home()

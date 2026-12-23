@@ -5,7 +5,7 @@ const ICONS := {3:"pen-tool",5:"pencil",8:"grid-3x3",15:"sparkles",25:"star",40:
 const NOTES := {
 	15:["星星点亮时，撒下缤纷的彩纸。","A burst of confetti as the stars light up."],
 	25:["每次填入数字，星光从格子里散开。","Stardust follows each digit you enter."],
-	40:["给正在填写的格子加一圈柔光。","A soft glow highlights your selected cell."],
+	40:["加深选中格的纯色底色。","Use a stronger solid fill for the selected cell."],
 	50:["为成就中心的勋章添上镀金底座。","A gold stand for your badge in Achievements."],
 	60:["通关时，主题音乐的主音奏出一组和弦。","A victory chord tuned to your theme."],
 	70:["流星滑过画面，逐颗点亮通关星星。","Shooting stars light up your score."],
@@ -40,21 +40,29 @@ func list_view(offset: int) -> void:
 		if focus: next = false
 		if item.lv<100: h.sheet(85,top+42,5,117,2,0,c.key if lit else c.edge)
 		h.sheet(48,top+19,79,79,40,0,c.key if lit else c.peer)
-		h.label(str(item.lv),top+19,79,29,48,79).add_theme_color_override("font_color",c.onkey if lit else c.ink)
+		h.label(L.say("首胜","Win") if item.skin=="handheld" else str(item.lv),top+19,79,23 if item.skin=="handheld" else 29,48,79).add_theme_color_override("font_color",c.onkey if lit else c.ink)
 		h.sheet(145,top+4,535,104,23,0,c.peer if focus else c.card)
 		if item.skin:
-			h.picture("art/journeys/"+item.skin+".svg",158,top+17,96,78)
+			var art := preload("res://themes/gallery.gd").Cover.new()
+			art.id = item.skin
+			art.size = Vector2(316,196)
+			art.scale = Vector2.ONE*.32
+			art.position = Vector2(155,top+23)
+			art.clip_contents = true
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.panel.add_child(art)
 		else: h.picture("insignia/"+ICONS[item.lv]+".svg",178,top+29,54,54).modulate = ink
 		var title = h.label(item.name,top+5,57,27,269,350)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var status := L.say("已启用","Active") if active(item) else L.say("已解锁","Unlocked")
-		if not lit:
+		if not lit and item.skin=="handheld": status = L.say("通关任意一题","Solve any puzzle")
+		elif not lit:
 			status = L.say("还差 %d EXP","%d XP to go") % (hub.g.required_xp(item.lv)-hub.p.xp)
 		var info = h.label(status,top+56,43,22,269,350)
 		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		info.add_theme_color_override("font_color",ink)
 		h.label("›",top+4,104,36,607,69).add_theme_color_override("font_color",ink)
-		h.flat("",32,top,651,111,select.bind(item,area)).accessibility_name = "Lv.%d  %s  %s" % [item.lv,item.name,status]
+		h.flat("",32,top,651,111,select.bind(item,area)).accessibility_name = (L.say("首胜","First win") if item.skin=="handheld" else "Lv.%d" % item.lv)+"  "+item.name+"  "+status
 		top += 117
 	h.label(L.say("各级称号","Level titles"),top+26,78,28)
 	top += 110
@@ -98,7 +106,7 @@ func detail(item: Dictionary,back: Callable) -> void:
 	var y: int = h.panel_height()-324
 	var warning := ""
 	if lv==60 and (not h.data.sound or h.data.sound_volume<=0): warning = L.say("音效已关闭","Sound effects muted")
-	elif lv in [15,25,40,70,80,90] and (not h.growth.p.effects or h.data.effects_strength<=0):
+	elif lv in [15,25,70,80,90] and (not h.growth.p.effects or h.data.effects_strength<=0):
 		warning = L.say("界面动效已关闭","Motion disabled")
 	if not item.got: warning = L.say("还差 %d EXP 解锁","%d XP to unlock") % (h.growth.required_xp(lv)-h.growth.p.xp)
 	h.label(warning,y-26,59,24)

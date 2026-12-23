@@ -8,7 +8,7 @@ const STEPS := [1,6,11,21,31,41,51,61,71,81,91,100]
 const BASE_XP := [5,12,30,60,90,120,150]
 const FONTS := [1,3,8,5]
 const EXTRAS := {3:["加粗数字","Bold digits"],5:["清圆数字","Rounded digits"],8:["等宽数字","Monospaced digits"],
-	15:["庆典礼花","Confetti"],25:["落笔星芒","Star trails"],40:["选格微光","Cell glow"],
+	15:["庆典礼花","Confetti"],25:["落笔星芒","Star trails"],40:["选格增强","Stronger selection"],
 	50:["黄金展示座","Golden stand"],60:["胜利和弦","Victory chime"],70:["流星点亮","Shooting stars"],
 	80:["传奇庆典","Legend finale"],90:["流光称号","Shimmering title"],100:["聪明格之王","Grid Champion"]}
 const SWITCHES := {15:"confetti",25:"trail",40:"glow",50:"frame",60:"chime",70:"comet",80:"finale",90:"shimmer",100:"coronation"}
@@ -76,7 +76,7 @@ func _init(save: Dictionary, positions: Dictionary, featured: Array, date: Strin
 	p.merge({"unread":{},"calendar_awards":{},"day_stars":{},"first_sizes":{},"independent_size":0,
 		"first_independent":{},"regular_stars":{},"weeks":{},"frame":true,"confetti":true})
 	data.merge({"favorites":{},"wallpaper":""})
-	p.merge({"editions":{},"journeys":{"south":{},"north":{}}})
+	p.merge({"pending_collect":[],"new_backdrops":{},"editions":{},"journeys":{"south":{},"north":{}}})
 	for key in SWITCHES.values():
 		if not p.has(key): p[key] = true
 	p.erase("layout")
@@ -160,15 +160,25 @@ func full_months(year: String) -> int:
 		if p.calendar_awards.has(month): total += 1
 	return total
 
+func seen_collectible(id: String) -> bool:
+	p.pending_collect.erase(id)
+	return p.new_backdrops.erase(id) if p.calendar_awards.has(id) else p.new_themes.erase(id)
+
+func queue_backdrop(id: String) -> void:
+	p.new_backdrops[id] = true
+	p.pending_collect.append(id)
+
 func unlock_calendar(month: String, notify: bool) -> void:
 	if not p.calendar_awards.has(month):
 		p.calendar_awards[month] = true
 		if notify and today: p.editions[month] = today
+		if notify: queue_backdrop(month)
 		if notify: notices.append(month+" · "+L.t("月度全勤"))
 	var year := month.left(4)
 	if full_months(year)==12 and not p.calendar_awards.has(year):
 		p.calendar_awards[year] = true
 		if notify and today: p.editions[year] = today
+		if notify: queue_backdrop(year)
 		if notify: notices.append(year+" · "+L.t("年度大师"))
 
 func update_level() -> void:

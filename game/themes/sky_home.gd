@@ -47,6 +47,7 @@ func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 		"orbit": orbit()
 		"cafe": cafe()
 		"handheld": handheld()
+		"south": preload("res://themes/river_home.gd").new(self).build()
 		_: landscape()
 	header(White if c.dark else c.ink)
 
@@ -91,6 +92,7 @@ func header(ink: Color) -> void:
 			paint(resume,ink)
 	for i in 3:
 		var b = h.flat("",420+i*93,16,90,88,[h.open_themes,h.hub.profile,h.settings][i],["palette","trophy","settings"][i],26,40)
+		if i==0: b.name = "ThemePalette"
 		b.accessibility_name = L.t(["主题馆","成就中心","游戏设置"][i])
 		paint(b,ink)
 
@@ -494,9 +496,9 @@ func landscape() -> void:
 	var xp = h.flat("Lv.%d   ·   %d EXP" % [h.growth.level,h.growth.p.xp],409,111,269,75,h.hub.levels,"",24)
 	paint(xp,c.ink,c.card,34)
 	var row := y+stage
-	var symbols := {"arcana":["密信","Letter"],"abyss":["宝箱","Chest"],"south":["手账","Journal"],"north":["足迹","Trail"]}
+	var symbols := {"arcana":["密信","Letter"],"abyss":["宝箱","Chest"],"north":["足迹","Trail"]}
 	h.sheet(28,row+12,664,98,26,6,c.card)
-	var icon: String = {"arcana":"scroll-text","abyss":"gem","south":"book-open","north":"footprints"}[c.id]
+	var icon: String = {"arcana":"scroll-text","abyss":"gem","north":"footprints"}[c.id]
 	h.picture("icons/check.svg" if done else "insignia/"+icon+".svg",59,row+43,35,35).modulate = c.key
 	caption(L.t("每日挑战")+"  ·  "+str(symbols[c.id][int(L.english)]),98,row+14,271,91,25,c.ink)
 	var daily = h.flat("",34,row+14,335,91,h.hub.open_daily)

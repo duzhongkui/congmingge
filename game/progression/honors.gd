@@ -1,6 +1,8 @@
 extends RefCounted
 
 const L = preload("res://locale.gd")
+const Book = preload("res://progression/jiangnan_book.gd")
+const Keepsake = preload("res://progression/keepsake.gd")
 var hub
 var h
 var g
@@ -55,16 +57,18 @@ func draw(layout: int) -> void:
 	match layout:
 		0:
 			hero()
-			metrics(284)
-			y = shelf(433)
+			y = cabinet(284)
+			metrics(y)
+			y = shelf(y+149)
 			targets = targets.slice(maxi(0,3-p.pins.size()))
 			y = goals(y)
 			y = annual(y)
 			if latest: y = recent(y)
 		1:
 			var month: String = g.today.left(7)
-			hub.month_art(month,40,10,640,205)
-			h.sheet(253,4,214,27,4,0,Color("f7c75b",0.78)).rotation = -0.04
+			var art = hub.month_art(month,40,10,640,205)
+			if c.id=="south": art.bind_scroll(not g.enabled(50))
+			else: h.sheet(253,4,214,27,4,0,Color("f7c75b",0.78)).rotation = -0.04
 			text(month,53,221,185,65,27,c.key,HORIZONTAL_ALIGNMENT_LEFT)
 			var title := text("Lv.%d  ·  %s" % [g.level,g.title()],235,221,424,65,29,c.ink,HORIZONTAL_ALIGNMENT_RIGHT)
 			if g.enabled(90): hub.rewards.shimmer(title)
@@ -73,14 +77,15 @@ func draw(layout: int) -> void:
 				hub.rewards.stand(561,173,0.93)
 			meter(52,298,615,ratio())
 			h.flat("",38,215,644,103,hub.levels).accessibility_name = L.t("等级奖励")
-			metrics(323)
-			y = recent(473) if latest else goals(473)
+			y = cabinet(323)
+			metrics(y)
+			y = recent(y+150) if latest else goals(y+150)
 			y = annual(y)
 			if latest: y = goals(y)
 			y = shelf(y)
 		2:
 			hero(true)
-			y = goals(292)
+			y = goals(cabinet(292))
 			y = atlas(y)
 			metrics(y)
 			y = shelf(y+152)
@@ -93,6 +98,9 @@ func ratio() -> float:
 	return 1.0 if g.level==100 else float(g.progress)/(50+20*g.level)
 
 func hero(map:=false) -> void:
+	if c.id=="south":
+		painted_cover(map)
+		return
 	var dark: Color = c.card.lerp(c.key,0.15) if c.dark else c.key
 	var front: Color = c.ink if c.dark else c.onkey
 	h.sheet(34,8,652,266,32,9,dark)
@@ -127,9 +135,52 @@ func hero(map:=false) -> void:
 	text(L.say("浏览全部勋章  ›","View all badges  ›") if map else L.say("查看等级奖励  ›","Level rewards  ›"),x,202,354,42,23,front,HORIZONTAL_ALIGNMENT_LEFT)
 	h.flat("",34,8,652,266,hub.select_tab.bind(0) if map else hub.levels).accessibility_name = heading
 
+func painted_cover(map: bool) -> void:
+	var month: String = g.today.left(7)
+	hub.month_art(month,40,11,640,259).backdrop = true
+	Book.mount(h,Book.COVER,40,11,640,259)
+	if map:
+		hub.seal(int(g.today.left(4)),0,502,82,118)
+	elif latest:
+		hub.medal(latest[0],488,67,147)
+	else:
+		Keepsake.place(h,0,488,67,147)
+	if g.enabled(50): hub.rewards.stand(561,221,0.81)
+	var front := Color("fff6dd")
+	var heading: String = L.say("江南珍藏","Jiangnan collection") if map else g.title()
+	var title := text(heading,72,36,392,65,36,front,HORIZONTAL_ALIGNMENT_LEFT)
+	h.victory.fit(title)
+	if g.enabled(90): hub.rewards.shimmer(title)
+	var xp := L.t("已满级") if g.level==100 else "%d / %d EXP" % [g.progress,50+20*g.level]
+	var amount := "%d / %d" % [g.active_earned(),g.catalog.size()] if map else "Lv.%d   ·   %s" % [g.level,xp]
+	text(amount,72,106,395,53,26,front,HORIZONTAL_ALIGNMENT_LEFT)
+	var value: float = float(g.active_earned())/g.catalog.size() if map else ratio()
+	h.sheet(73,171,321,9,3,0,Color(front,0.3))
+	if value>0: h.sheet(73,171,maxf(8,321*value),9,3,0,Color("f4d791"))
+	var action := L.say("查看全部藏品  ›","View all keepsakes  ›") if map else L.say("查看等级奖励  ›","Level rewards  ›")
+	text(action,72,191,352,49,24,front,HORIZONTAL_ALIGNMENT_LEFT)
+	h.flat("",40,11,640,259,hub.select_tab.bind(0) if map else hub.levels).accessibility_name = action
+
+func cabinet(y: int) -> int:
+	if c.id!="south": return y
+	line(L.say("江南珍藏","Keepsakes"),y)
+	h.flat(L.say("全部藏品  ›","View all  ›"),453,y,214,68,hub.select_tab.bind(0),"",24)
+	for i in 4:
+		var items: Array = hub.drawer_items(i)
+		var got: int = items.filter(func(a):return p.earned.has(a.id)).size()
+		var x := 41+i*162
+		Book.mount(h,Book.TRAY,x,y+76,151,220)
+		Keepsake.place(h,i,x+12,y+82,127)
+		var name := Keepsake.title(i)
+		text(name,x,y+216,151,40,24,c.ink)
+		text("%d / %d" % [got,items.size()],x,y+254,151,36,22,c.key)
+		h.flat("",x,y+76,151,220,hub.open_drawer.bind(i)).accessibility_name = name+"  %d / %d" % [got,items.size()]
+	return y+303
+
 func metrics(y: int) -> void:
 	var values := [g.active_earned(),p.stars.size(),g.run_length(p.active)]
 	var labels := [L.say("获得勋章","Badges"),L.say("已解题目","Solved"),L.say("连续天数","Day streak")]
+	if c.id=="south": labels[0] = L.say("已获藏品","Collected")
 	for i in 3:
 		var x := 39+i*214
 		if i: h.sheet(x,y+41,2,61,0,0,c.edge)
@@ -138,8 +189,9 @@ func metrics(y: int) -> void:
 		h.flat("",x,y+8,214,126,hub.stats if i else hub.select_tab.bind(1)).accessibility_name = labels[i]
 
 func shelf(y: int) -> int:
-	line(L.say("展示勋章","Showcase") if p.pins or latest else L.say("入门目标","First goals"),y)
-	h.flat(L.say("全部勋章  ›","All badges  ›"),464,y,217,70,hub.select_tab.bind(0),"",25)
+	var title := L.say("展示藏品","Showcase") if c.id=="south" else L.say("展示勋章","Showcase")
+	line(title if p.pins or latest else L.say("入门目标","First goals"),y)
+	h.flat(L.say("全部藏品  ›","All keepsakes  ›") if c.id=="south" else L.say("全部勋章  ›","All badges  ›"),464,y,217,70,hub.select_tab.bind(0),"",25)
 	var items: Array = p.pins.filter(func(id): return g.by_id.has(id) and p.earned.has(id)).map(func(id):return g.by_id[id])
 	if not items and not targets: items = latest.slice(0,3)
 	for a in targets:
@@ -196,7 +248,7 @@ func goals(y: int) -> int:
 
 func annual(y: int) -> int:
 	var year := int(g.today.left(4))
-	line(L.say("年度收藏","Annual collection"),y)
+	line(L.say("江南印谱","Jiangnan seals") if c.id=="south" else L.say("年度收藏","Annual collection"),y)
 	text("%d   ·   %d / 12   ›" % [year,g.full_months(str(year))],390,y,275,70,25,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in 12:
 		hub.seal(year,i+1,54+i%6*105,y+86+i/6*103,87)
@@ -206,7 +258,7 @@ func annual(y: int) -> int:
 
 func recent(y: int) -> int:
 	line(L.say("最近获得","Latest badges"),y)
-	h.flat(L.say("全部勋章  ›","All badges  ›"),465,y,212,69,hub.select_tab.bind(0),"",24)
+	h.flat(L.say("全部藏品  ›","All keepsakes  ›") if c.id=="south" else L.say("全部勋章  ›","All badges  ›"),465,y,212,69,hub.select_tab.bind(0),"",24)
 	y += 74
 	for a in latest.slice(0,3):
 		h.sheet(93,y,3,122,1,0,c.edge)
@@ -226,23 +278,28 @@ func atlas(y: int) -> int:
 		var x: int = 37+i%2*328
 		var top: int = y+78+i/2*142
 		h.sheet(x,top,316,130,25,0,c.peer)
-		hub.emblem(h.panel,i,3 if earned else 0,x+8,top+19,88)
+		if c.id=="south": Keepsake.place(h,Keepsake.family(all_items[0]),x+8,top+19,88,earned>0)
+		else: hub.emblem(h.panel,i,3 if earned else 0,x+8,top+19,88)
 		text(name,x+98,top+8,208,62,23,c.ink)
 		text("%d / %d" % [earned,all_items.size()],x+98,top+68,208,44,24,c.key)
 		h.flat("",x,top,316,130,hub.open_category.bind(i)).accessibility_name = L.t(name)
 	return y+80+((hub.categories.size()+1)/2)*142
 
 func album(filter: int,offset: int) -> void:
-	meter(48,96,624,float(g.active_earned())/g.catalog.size())
+	var entries: Array = g.catalog.duplicate()
+	for a in g.archived:
+		if p.earned.has(a.id): entries.append(a)
+	var value: float = float(g.active_earned())/g.catalog.size()
+	if hub.drawer>=0:
+		entries = hub.drawer_items(hub.drawer)
+		value = float(entries.filter(func(a):return p.earned.has(a.id)).size())/entries.size()
+	meter(48,105 if c.id=="south" else 96,624,value)
 	for i in 3:
 		var title: String = [L.t("全部"),L.t("已获得"),L.say("未获得","Locked")][i]
 		h.flat(title,39+i*214,128,214,74,hub.select_tab.bind(i),"",27).add_theme_color_override("font_color",c.key if filter==i else c.soft)
 		if i==filter: h.sheet(109+i*214,198,74,5,2,0,c.key)
 	var area: ScrollContainer = hub.begin_list(227)
 	var y := 0
-	var entries: Array = g.catalog.duplicate()
-	for a in g.archived:
-		if p.earned.has(a.id): entries.append(a)
 	for name in hub.categories:
 		var all_items := entries.filter(func(a): return a.category==name)
 		var got := all_items.filter(func(a): return p.earned.has(a.id))

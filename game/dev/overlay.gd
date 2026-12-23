@@ -24,6 +24,8 @@ func _init(host) -> void:
 	badge.gui_input.connect(pointer)
 	if h.dev.dock.is_finite():
 		dock(h.dev.dock)
+	elif h.page=="home" and h.dev.scene.begins_with("arrival/"):
+		badge.position = Vector2(629,205)
 	elif h.page=="play":
 		var top := preload("res://themes/scenery.gd").board_top(size.y)
 		badge.size.y = 47 if h.data.show_target else 40
@@ -85,10 +87,13 @@ func expand() -> void:
 	h.label(h.dev.metrics(),top+78,100,22,52,616).reparent(popup,false)
 	var y := top+186
 	if h.page=="play":
-		row(y,[L.say("切换主题","Theme"),L.say("选中内框","Inner frame"),L.say("关联底色","Peers"),L.say("候选风格","Notes")],[switch_skin,toggle.bind("debug_frame"),toggle.bind("peers"),toggle.bind("debug_classic")])
+		row(y,[L.say("切换主题","Theme"),L.say("选格增强","Stronger fill"),L.say("关联底色","Peers"),L.say("候选风格","Notes")],[switch_skin,toggle.bind("debug_frame"),toggle.bind("peers"),toggle.bind("debug_classic")])
 	else:
 		row(y,[L.say("界面检查","Inspect UI"),L.say("模拟后台","Background"),L.say("恢复前台","Resume")],[bounds,background.bind(false),background.bind(true)])
-	row(y+82,[L.say("重置本场景","Reset case"),L.say("换预设","Presets"),L.say("收藏切换","Favorite")],[h.dev.reset_scene,h.dev.select.bind(2),favorite])
+	var effects_case: bool = h.dev.scene.get_slice("/",0) in ["solid","arrival","notes","song"]
+	var replay := L.say("重播效果","Replay") if effects_case else L.say("重置本场景","Reset case")
+	var presets := L.say("效果预览","Previews") if effects_case else L.say("换预设","Presets")
+	row(y+82,[replay,presets,L.say("收藏切换","Favorite")],[h.dev.reset_scene,h.dev.run.bind("effects") if effects_case else h.dev.select.bind(2),favorite])
 	row(y+164,[L.say("收起","Collapse"),L.say("隐藏 8 秒","Hide for 8s"),L.say("调试中心","DEV center")],[collapse,temporarily_hide,h.dev.center],2)
 	if h.page=="play" and h.lab.active:
 		row(y+246,[L.say("界面检查","Inspect UI")],[bounds])

@@ -13,7 +13,7 @@ func _init(skin: Dictionary, where: String) -> void:
 	c = skin
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(720,1200)
-	if page!="home" and (c.id in ["orbit","handheld"] or c.id in Kit.JOURNEYS):
+	if page!="home" and c.id!="south" and (c.id in ["orbit","handheld"] or c.id in Kit.JOURNEYS):
 		artwork = load("res://themes/art/"+Kit.BANNERS[c.id]+".webp")
 
 func _ready() -> void:
@@ -38,7 +38,15 @@ func coast(bounds: Rect2) -> void:
 	if page=="home":
 		draw_rect(bounds,c.bg if c.night else home_fill)
 		var tint := Color("454053") if c.night and c.id=="handheld" else Color.WHITE
-		if artwork:
+		if artwork and c.id=="south":
+			var sky := Rect2(inset,Vector2(width,scene_height-inset.y))
+			# Borrow just the upper-left wash. Keep the sun and moon in the main picture.
+			var cut := Rect2(Vector2.ZERO,sky.size*minf(artwork.get_width()*0.27/width,artwork.get_height()*0.2/sky.size.y))
+			draw_texture_rect_region(artwork,sky,cut,Color(1,1,1,0.14))
+			for i in 48:
+				var y := sky.position.y+sky.size.y*i/48
+				draw_rect(Rect2(inset.x,y,width,sky.size.y/48+0.5),Color(c.bg,i/47.0))
+		elif artwork:
 			if inset.y<0:
 				draw_texture_rect_region(artwork,Rect2(inset.x,inset.y,width,-inset.y),Rect2(0,0,artwork.get_width(),2),tint)
 			draw_texture_rect(artwork,Rect2(inset.x,0,width,scene_height),false,tint)
@@ -70,9 +78,14 @@ func story(bounds: Rect2) -> void:
 	var height: float = get_parent().size.y
 	if c.id in Kit.JOURNEYS and artwork:
 		var dim := 0.11 if c.night or page!="play" else 0.19
-		draw_texture_rect(artwork,Rect2(0,0,720,450),false,Color(1,1,1,dim))
+		# Safe insets shift only interactive content. Paint from the actual
+		# screen edge, including the space around a centered camera cutout.
+		var sky := Rect2(bounds.position,Vector2(bounds.size.x,bounds.size.x*artwork.get_height()/artwork.get_width()))
+		draw_texture_rect(artwork,sky,false,Color(1,1,1,dim))
+		var bottom := minf(sky.end.y,450)
+		var fade := minf(sky.size.y*0.57,256)
 		for i in 64:
-			draw_rect(Rect2(0,194+i*4,720,4),Color(c.bg,i/63.0))
+			draw_rect(Rect2(bounds.position.x,bottom-fade+fade*i/64,bounds.size.x,fade/64+0.5),Color(c.bg,i/63.0))
 	if c.id=="cafe":
 		var paw = preload("res://themes/icons/paw.svg")
 		for i in 12:

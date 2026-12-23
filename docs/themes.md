@@ -3,12 +3,20 @@
 | 主题 | 场景与互动 | 开放条件 |
 | --- | --- | --- |
 | 猫咪午后 | 猫咪、手账和一周日历 | 默认 |
-| 星际漫游 | 星球选难度、太空人和星海 | 默认 |
-| 口袋掌机 | 像素屏幕、实体按键和开机音 | 默认 |
-| 深海奇旅 | 小鲸、鱼群、珊瑚和气泡 | Lv.10 |
-| 烟雨江南 | 湖畔、拱桥、画舫和小龟 | Lv.20 |
-| 塞北长歌 | 石林、草甸、白桦和马群 | Lv.20 |
-| 魔法学院 | 猫头鹰、藏书室和星盘 | Lv.30 |
+| 口袋掌机 | 像素屏幕、实体按键和开机音 | 首次通关任意一题 |
+| 塞北长歌 | 石林、草甸、白桦和马群 | Lv.6，累计 550 EXP |
+| 魔法学院 | 猫头鹰、藏书室和星盘 | Lv.9，累计 1,120 EXP |
+| 深海奇旅 | 小鲸、鱼群、珊瑚和气泡 | Lv.12，累计 1,870 EXP |
+| 星际漫游 | 星球选难度、太空人和星海 | Lv.16，累计 3,150 EXP |
+| [烟雨江南](jiangnan.md) | 画桥灯市、十二景、选题挂签和水上小龟 | Lv.20，累计 4,750 EXP |
+
+解锁不消耗经验。旧档保留已拥有的在架主题和当前外观，升级时自动补齐满足条件的项目。历史奖励不会触发新动画。未解锁时可以试听、预览和试玩，试玩通关不发奖。
+
+结算先显示新装扮的缩略图，多项奖励可滑动。回首页时新装扮飞入右上角调色盘，可轻触跳过。继续下一局或中途退出时，待展示的奖励会随存档保留。关闭动效后显示静态提示。金点保留到查看，点调色盘可预览新装扮，手动应用后才会改变首页。
+
+[查看首胜、解锁动画与主题馆](stories/unlock-flow.jpg) · [七种选中格的明暗对照](stories/selection.jpg)
+
+当前包使用 Outfit、Fredoka、Space Mono、Ma Shan Zheng 四款字体。可在「游戏设置 → 关于 → 第三方许可」查看四份 OFL、Godot 引擎及其第三方库、Lucide 和 Feather 的许可文本。详见[来源和商标核对记录](provenance/README.md)。
 
 ![四套新主题首页](stories/journeys.jpg)
 
@@ -18,7 +26,7 @@
 
 在主题馆点击卡片可查看首页、试玩和结算，试听切换主题音乐。调试中心的「快捷」提供全部解锁和等级验证，「设备」可预览月份对应的季节和时段。「日期」可指定年份和月份，查看当年全勤收藏或从最后一格触发年度演出。
 
-背景由 tools/vistas.py 绘制，角色保存在 game/themes/art/journeys。主题配置见 game/themes/collection.gd，场景动效见 game/themes/journey.gd，年份和徽章配置见 game/progression/calendar_badge.gd。
+江南首页和画作见 [烟雨江南说明](jiangnan.md)。其余三套新增主题的背景由 tools/vistas.py 绘制，角色保存在 game/themes/art/journeys。主题配置见 game/themes/collection.gd，场景动效见 game/themes/journey.gd，年份和徽章配置见 game/progression/calendar_badge.gd。
 
 ---
 
@@ -73,11 +81,11 @@
 
 - 主题参数和解锁规则位于 `game/themes/collection.gd`。主题馆和试玩位于 `game/themes/gallery.gd`。背景和动态效果分别位于 `scenery.gd` 与 `effects.gd`。
 - 使用 Python、Pillow 和 NumPy 运行 `python tools/landscapes.py` 重新绘制插图，随后在 Godot 中重新导入资源。运行游戏无需 Python。
-- 字体使用 [Outfit](https://github.com/google/fonts/tree/main/ofl/outfit) 的 500 字重、[Kalam](https://github.com/google/fonts/tree/main/ofl/kalam) 和 [马善政](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 的标题及印章字形子集。三份 OFL 许可证随包提供，位于 `game/themes/fonts`。
+- 下架前的版本使用 [Outfit](https://github.com/google/fonts/tree/main/ofl/outfit) 的 500 字重、[Kalam](https://github.com/google/fonts/tree/main/ofl/kalam) 和 [马善政](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 的标题及印章字形子集。三份 OFL 许可证随包提供，位于 `game/themes/fonts`。
 - 在项目根目录运行 `python tools/verify.py`。其中 `tests/test_themes.gd` 逐套核对筛选、解锁门槛、旧主题映射、试玩状态恢复及正式存档隔离。
 - 运行 `godot --path game --resolution 720x1280 --script ../tests/render_themes.gd` 输出截图，再运行 `python tools/theme_sheets.py` 合成两张对照图。需要图形环境和可写的 `build` 目录。
 
-### 本轮验收
+### 旧版验收记录
 
 - 通过 5,000 道题、100 个成就、推理提示、双语游戏流程和主题测试，完成中英文首页截图与十套棋盘对照。正式存档在试玩前后逐字节一致。
 - Android 调试包已通过 v2、v3 签名验证，包含 20 组压缩题库和三份字体许可证。包体从 54,877,966 增至 62,740,024 字节，增加约 7.86 MB。

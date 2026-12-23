@@ -90,6 +90,8 @@ func _init() -> void:
 			m.history(true)
 			if count % 100 == 0:
 				m.auto_notes()
+				assert(m.state.notes[i]==2)
+				m.auto_notes(true)
 				for j in m.n*m.n:
 					if not m.fixed(j): assert(m.state.notes[j] & (1 << m.answer[j]))
 				while m.state["values"].has(0):
