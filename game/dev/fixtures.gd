@@ -281,7 +281,7 @@ func preview_arrival(arg: String) -> void:
 func note_protection() -> void:
 	var id := "4-4/203"
 	var m = round_for(id)
-	# Row one: handwritten, reduced automatic, deliberately empty, untouched.
+	# Row one: handwritten, reduced automatic, deliberately emptied, untouched.
 	m.pencil = true
 	m.selected = 0
 	m.enter(1,true)
@@ -365,10 +365,104 @@ func preview_notes(arg: String) -> void:
 	h.show_hint(3,int(arg=="cross"))
 	if arg in ["sum","hand"]: h.coach.render(1)
 
+func snapshot_case(arg: String) -> void:
+	fresh("",true,true)
+	var id := DENSE if arg=="dense" else SAMPLE
+	var m = round_for(id)
+	if arg!="empty":
+		m.auto_notes()
+		m.state.time = 78.0
+		m.save_slot(0)
+		for i in 5:
+			m.selected = i
+			m.enter(m.answer[i],true)
+		m.state.time = 152.0
+		m.selected = 15
+		m.toggle_notes(1<<m.answer[15])
+		m.save_slot(1)
+		for i in [5,6,7]:
+			m.selected = i
+			m.enter(m.answer[i],true)
+		m.selected = 0
+		m.enter(0,true)
+		m.toggle_notes(1<<m.answer[0])
+		m.state.time = 203.0
+		if arg=="full": m.save_slot(2)
+		if arg=="restore":
+			m.state.errors = 2
+			m.state.hints = 1
+		m.selected = 15
+		m.state.past.clear()
+	install(id,m)
+	if arg!="empty":
+		m.state.pencil_used = true
+		h.growth.assist(m.state,"自动笔记")
+	if arg=="restore": h.growth.assist(m.state,"检查答案")
+	h.start(id)
+	if arg=="diff": h.snapshots.detail(1,true,true)
+	elif arg!="empty": h.snapshots.open()
+
+func finish_case(arg: String) -> void:
+	fresh("",true,true)
+	var side := int(arg) if arg.is_valid_int() else 9
+	var id: String = h.pools[side][0]
+	var m = round_for(id)
+	m.state["values"] = m.answer.duplicate()
+	var holes := []
+	var cols := {}
+	for row in side:
+		for col in side:
+			var i := row*side+col
+			if m.fixed(i) or cols.has(col): continue
+			holes.append(i)
+			cols[col] = true
+			m.state["values"][i] = 0
+			break
+		if arg=="last" and holes: break
+	m.selected = holes.front()
+	if arg in ["wrong","double"]:
+		for i in side*side:
+			if i in holes or m.fixed(i): continue
+			if arg=="double" and i/side!=m.selected/side: continue
+			m.state["values"][i] = 0 if arg=="double" else m.answer[i]%side+1
+			break
+	m.state.time = 385.0
+	install(id,m)
+	h.start(id)
+
+func scenic_case(arg: String) -> void:
+	fresh("2026-12-31",true,true)
+	if arg in ["album","view"]:
+		h.skins.owned.south = true
+		h.skins.apply("south")
+		h.home()
+		h.river_album(2,true)
+		if arg=="view": h.view_scene("2026-02",h.home,true,true)
+		return
+	if arg=="locked":
+		mark_days("2026-04",18)
+		h.hub.preview_backdrop("2026-04",h.dev.ui.showcase)
+		return
+	var start := 1 if arg=="year" else 12
+	for i in range(start,13):
+		var month := "2026-%02d" % i
+		mark_days(month,h.growth.month_size(month)-int(i==12 and arg!="owned"))
+	h.growth.p.pending_collect.clear()
+	h.growth.p.new_backdrops.clear()
+	h.growth.notices.clear()
+	h.data.completed = h.data.days.size()
+	h.skins.unlock(false)
+	if arg=="owned": h.hub.preview_backdrop("2026-12",h.dev.ui.showcase)
+	else: launch_board(h.daily_id("2026-12-31"),"last")
+
 func run(id: String) -> void:
 	var kind := id.get_slice("/",0)
 	var arg := id.get_slice("/",1)
 	match kind:
+		"showcase": h.dev.ui.showcase()
+		"slots": snapshot_case(arg)
+		"finish": finish_case(arg)
+		"scenic": scenic_case(arg)
 		"effects": h.dev.ui.effects()
 		"arrival": preview_arrival(arg)
 		"solid":

@@ -241,11 +241,24 @@ static func valid_board(s: Dictionary,n: int) -> bool:
 	for history in ["past","future"]:
 		if not s.get(history) is Array: return false
 		for snapshot in s[history]:
-			if not snapshot is Array or snapshot.size()<3 or snapshot.size()>9: return false
-			if not digits(snapshot[0],n,n) or not digits(snapshot[1],n,mask): return false
-			if not integer(snapshot[2],0,n*n-1): return false
-			if snapshot.size()>3 and not digits(snapshot[3],n,mask): return false
-			if snapshot.size()>8 and not omissions(snapshot[8],n): return false
-			if snapshot.size()>7 and not edited_notes(snapshot[7],n): return false
-			if not annotations(n,snapshot[4] if snapshot.size()>4 else {},snapshot[5] if snapshot.size()>5 else {},snapshot[6] if snapshot.size()>6 else {}): return false
+			if not valid_position(snapshot,n): return false
+	var slots = s.get("slots",{})
+	if not slots is Dictionary: return false
+	for slot in slots:
+		var entry = slots[slot]
+		if not integer(slot,0,3) or not entry is Dictionary or not number(entry.get("time")): return false
+		var position = entry.get("position")
+		if not valid_position(position,n) or position.size()!=10: return false
+	return true
+
+static func valid_position(snapshot,n: int) -> bool:
+	var mask := (1<<(n+1))-1
+	if not snapshot is Array or snapshot.size()<3 or snapshot.size()>10: return false
+	if not digits(snapshot[0],n,n) or not digits(snapshot[1],n,mask): return false
+	if not integer(snapshot[2],0,n*n-1): return false
+	if snapshot.size()>3 and not digits(snapshot[3],n,mask): return false
+	if snapshot.size()>8 and not omissions(snapshot[8],n): return false
+	if snapshot.size()>7 and not edited_notes(snapshot[7],n): return false
+	if not annotations(n,snapshot[4] if snapshot.size()>4 else {},snapshot[5] if snapshot.size()>5 else {},snapshot[6] if snapshot.size()>6 else {}): return false
+	if snapshot.size()>9 and not snapshot[9] is bool: return false
 	return true

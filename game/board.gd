@@ -67,6 +67,8 @@ func fade(amount: float) -> void:
 var focus_step := {}
 var show_removals := false
 var coordinates := false
+var differences := {}
+var dim_unchanged := false
 var coordinate_links: Array[int] = []
 var named_axes: Array[int] = []
 var pointed := -1
@@ -210,6 +212,9 @@ func _draw() -> void:
 		if highlight and same: bg = base.lerp(accent,0.075)
 		if i == sel: bg = skin.sel.lerp(accent,.15) if stronger else skin.sel
 		if coordinates: bg = Color.TRANSPARENT
+		if differences.has(i):
+			var tint: Color = [skin.digit,skin.pop,skin.error][differences[i]]
+			bg = base.lerp(tint,0.24)
 		if not focus_step.is_empty():
 			bg = Color.TRANSPARENT
 			var contrast := .65 if skin.dark else 1.0
@@ -315,6 +320,7 @@ func _draw() -> void:
 						var dy := -note_size*0.35
 						var strike := smoothstep(.35,1.0,reveal)
 						draw_line(pos+Vector2(3,dy),pos+Vector2(3+(width-6)*strike,dy),skin.error,2 if dense else 3)
+		if dim_unchanged and not differences.has(i): draw_rect(Rect2(origin,Vector2.ONE*step),Color(base,0.77))
 	var smooth: bool = style!=0 or skin.get("antialias_grid",false)
 	var strength: float = prefs.get("line_scale",1.0)
 	var thick := (3.7 if dense else 4.7)*strength

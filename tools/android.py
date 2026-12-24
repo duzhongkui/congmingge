@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         (grids/(group+".bin")).write_bytes(gzip.compress(raw,mtime=0))
     run("--import")
     # Run the same checks on the staged, renamed scripts and packed grids.
-    for name in ("play", "notes", "single_moves", "lessons", "hint_text", "hint_board", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
+    for name in ("play", "notes", "single_moves", "lessons", "hint_text", "hint_board", "showcase", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
         test = (ROOT/f"tests/test_{name}.gd").read_text(encoding="utf8")
         script = stage/f"smoke_{name}.gd"
         script.write_text(tokens.sub(lambda m:names.get(m[0],m[0]),test),encoding="utf8")
@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         for entry in ("hints/coach.gdc","hints/next_move.gdc","hints/move_text.gdc","hints/cleanup_text.gdc","hints/lesson.gdc","hints/lab.gdc","data/lessons.json"):
             assert "assets/"+entry in files, entry
         for entry in ("reasoner.gdc","dev/center.gdc","ui/victory.gdc","music/player.gdc","progression/calendar.gdc","progression/rewards.gdc","dev/rewards.gdc","themes/journey.gdc",
-                      "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","ui/preferences.gdc","ui/note_strip.gdc","ui/credits.gdc","ui/prize.gdc",
+                      "themes/arrival.gdc","themes/jiangnan.gdc","themes/river_scene.gdc","themes/river_home.gdc","themes/river_friend.gdc","themes/viewer.gdc","ui/snapshots.gdc","ui/preferences.gdc","ui/note_strip.gdc","ui/credits.gdc","ui/prize.gdc",
                       "progression/jiangnan_book.gdc","progression/jiangnan_seal.gdc","progression/keepsake.gdc","progression/honors.gdc"):
             assert "assets/"+entry in files, entry
         for theme in ("cafe","orbit","handheld","south","north","abyss","arcana"):

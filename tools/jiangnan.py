@@ -229,6 +229,15 @@ def house(x,y,w,h,side):
     plaster=pick(['e5decb','ffefcf','edf2e9','f4f2e4']) if not night else pick(['64768c','596380','8a7e72'])
     beams='542f2b' if night else '5a3930'
     tile='1f2a45' if night else '344957'
+    # Give the nearest edge a visible side wall so every large house reads as a
+    # building with depth. The narrow extrusion is kept in the same ink palette
+    # and sits behind the facade, roof and tree layers.
+    depth = .16
+    side_tone = mix(ink, plaster, .48)
+    poly([P(1,0),P(1,1),P(1+depth,1),P(1+depth,0)],side_tone,226)
+    stroke([P(1,0),P(1+depth,0)],ink,3,200)
+    for q in (.035,.085,.135):
+        stroke([P(1+q,0.12),P(1+q,0.91)],beams,1.5,170)
     slab(0,0,1,1,plaster)
     slab(0,.03,1,.135,ink)
     slab(0,.83,1,1,ink,123)
@@ -381,6 +390,16 @@ def riverside_village(sx,ex,level,count,scale=1):
         if i%2==0:
             plaster='4e5d73' if night else 'e2ded0'
             box(x-r*.72,level-r*.64,r*1.44,r*.67,plaster)
+            # Small side return and stone footing keep distant houses from
+            # reading as flat white cards behind the trees.
+            direction = 1 if x < W*.5 else -1
+            edge = x+direction*r*.72
+            depth = r*.22
+            poly([(edge,level-r*.64),(edge,level+.03),
+                  (edge+direction*depth,level+.03+depth*.16),
+                  (edge+direction*depth,level-r*.64+depth*.16)],
+                 mix(plaster,ink,.28),230)
+            stroke([(x-r*.72,level+.03),(x+r*.72,level+.03)],ink,2,150)
             roof(x,level-r*.61,r,.42*r,ink,False)
             for n in (-1,0,1):
                 c='ffc066' if night and u(0,1)<.64 else ink
@@ -589,6 +608,17 @@ def autumn_path():
 def courtyard():
     # A round opening in a limewashed wall. Paint the left and right strips
     # individually so the garden view inside the moon gate stays untouched.
+    # Low rear wings sit behind the wall so the courtyard reads as a residence,
+    # with the tree growing inside it rather than behind a single flat facade.
+    rear = '526176' if night else 'd8d4bd'
+    roof_tone = '202d43' if night else '33464d'
+    for bx,bw in [(42,246),(996,236)]:
+        box(bx,water-365,bw,193,rear,238)
+        box(bx-18,water-376,bw+36,16,roof_tone,245)
+        stroke([(bx-7,water-356),(bx+bw+7,water-356)],'a8a38e' if not night else '53647a',2,180)
+        for wx in range(bx+25,bx+bw-18,49):
+            box(wx,water-314,24,66,'243c47' if not night else '182536',220)
+            box(wx+4,water-308,16,53,'d99145' if night else 'b4c3b5',170)
     x,y,r=411,water-116,133
     c='66758f' if night else 'fff0cc'
     for n in range(water-302,water):

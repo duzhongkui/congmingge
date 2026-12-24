@@ -67,7 +67,7 @@ func _init(month: String, skin: String, total: int, complete: bool, dark: bool, 
 	else: art = load("res://themes/art/seasons/%s%02d.webp" % [group,index])
 	if group=="lcd": texture_filter = TEXTURE_FILTER_NEAREST
 	var target := 12 if index==13 else preload("res://progression/growth.gd").month_size(month)
-	light = 1.0 if full else 0.48+0.45*clampf(float(total)/target,0.0,1.0)
+	light = 1.0 if full else 0.18+0.82*clampf(float(total)/target,0.0,1.0)
 	speed = strength if full else 0.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
@@ -110,7 +110,10 @@ func _draw() -> void:
 	else:
 		draw_texture_rect_region(art,Rect2(Vector2.ZERO,size),src,tint)
 	draw_set_transform(Vector2.ZERO)
-	if not full: draw_rect(Rect2(Vector2.ZERO,size),Color("080d28",1-light))
+	if not full:
+		var veil := 0.72-0.52*clampf(light,0.0,1.0)
+		draw_rect(Rect2(Vector2.ZERO,size),Color("080d28",veil))
+		draw_rect(Rect2(Vector2.ONE*5,size-Vector2.ONE*10),Color("9bb4c5",0.46),false,2.0,true)
 	if full and (size.x>=330 or backdrop): particles()
 	if full and not backdrop and size.x>=430:
 		var badge := Rect2(size.x-137,size.y-50,124,38)
@@ -134,7 +137,9 @@ func ink_painting() -> void:
 	var rect := Rect2(Vector2.ZERO,size)
 	draw_texture_rect_region(art,rect,region)
 	if not full:
-		draw_rect(rect,Color(Color("0b222b") if night else Color("fff7dc"),(1-light)*0.50))
+		var veil := 0.72-0.52*clampf(light,0.0,1.0)
+		draw_rect(rect,Color(Color("0b222b") if night else Color("fff7dc"),veil))
+		draw_rect(rect.grow(-5),Color(Color("bb9056"),0.72),false,2.0,true)
 	if scroll:
 		var silk := Color("fff4d8",0.96)
 		var gold := Color("bb9056")

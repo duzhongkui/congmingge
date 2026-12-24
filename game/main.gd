@@ -47,6 +47,7 @@ var dev = preload("res://dev/center.gd").new(self)
 var music = preload("res://music/player.gd").new()
 var preferences = preload("res://ui/preferences.gd").new(self)
 var victory = preload("res://ui/victory.gd").new(self)
+var teaching = preload("res://ui/teaching.gd").new(self)
 var safe_rect := Rect2()
 var resume_redraws := 0
 var grace_cell := -1
@@ -237,7 +238,7 @@ func tone(frequencies: Array, seconds: float, k: String, chord:=false) -> AudioS
 
 func persist() -> void:
 	if lab.active or coach.reviewing: return
-	if model and page in ["play","hint","combinations","notes","pause"]: model.remember()
+	if model and page in ["play","hint","combinations","notes","pause","snapshots","snapshot_detail","snapshot_confirm"]: model.remember()
 	var owned_before: Array = skins.owned.keys()
 	skins.unlock()
 	if skins.owned.size()>owned_before.size() and model and data.games.has(key):
@@ -268,6 +269,7 @@ func screen(name_: String, sample_id: String="") -> void:
 	theme.default_font = sky_font if is_story() else UI_FONT
 	font_bold.base_font = theme.default_font
 	note_down_at = -1
+	snapshots.down = -1
 	last_cell = -1
 	digit_keys.clear()
 	note_strip = null
@@ -286,7 +288,7 @@ func screen(name_: String, sample_id: String="") -> void:
 	if colors.id=="south" and backdrop.page!="home" and not backdrop.focus:
 		backdrop.artwork = load(preload("res://themes/jiangnan.gd").context(self).texture)
 	panel.add_child(backdrop)
-	if page in ["pause","delete","reset","clear_notes"]: sheet(-1000,-1000,2720,3600,0,0,Color("11172c",0.39))
+	if page in ["pause","delete","reset","clear_notes","snapshot_confirm"]: sheet(-1000,-1000,2720,3600,0,0,Color("11172c",0.39))
 	dev.attach()
 
 # Preserve the screen underneath a modal without keeping it interactive.
@@ -375,7 +377,7 @@ func tint_icon(b: Button, color: Color) -> void:
 		b.add_theme_color_override(state,color)
 
 func icon(b: Button, glyph: String, width:=35) -> Button:
-	b.icon = load("res://themes/icons/"+glyph+".svg")
+	b.icon = load("res://themes/"+(glyph if "/" in glyph else "icons/"+glyph)+".svg")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.add_theme_constant_override("icon_max_width",width)
 	b.add_theme_constant_override("h_separation",10)
@@ -519,6 +521,14 @@ func saved_for(n: int) -> String:
 
 func home(sample_id: String="") -> void:
 	landing(sample_id)
+
+func view_scene(period: String,back: Callable,album:=false,dark: Variant=null) -> void:
+	screen("hub")
+	backdrop.hide()
+	var viewer := preload("res://themes/viewer.gd").new()
+	panel.add_child(viewer)
+	var night: bool = preload("res://themes/jiangnan.gd").context(self,period).night if colors.id=="south" else colors.dark
+	viewer.setup(self,period,back,album,night if dark==null else dark)
 
 func river_album(month: int,night: bool) -> void:
 	var view := SkyHome.new(self)
@@ -716,7 +726,7 @@ func ongoing(offset: int) -> void:
 
 func confirm_delete(id: String) -> void:
 	modal_page("delete")
-	confirmation(description(id),"删除这局的填数、笔记和计时？无法撤销。",ongoing.bind(games_offset),delete_game.bind(id),"确认删除")
+	confirmation(description(id),L.say("将删除本局和全部棋盘快照，无法撤销。","Delete this game and all its snapshots? This cannot be undone.") if data.games[id].get("slots",{}) else "删除这局的填数、笔记和计时？无法撤销。",ongoing.bind(games_offset),delete_game.bind(id),"确认删除")
 
 func delete_game(id: String) -> void:
 	data.games.erase(id)
@@ -951,15 +961,30 @@ func play() -> void:
 	board.slide_select = true
 	board.picked.connect(pick)
 	var y := base+int(33*u)
-	for i in 3:
-		var act: Callable = [fill_notes,combinations,check][i]
-		var tool := flat(["自动笔记","区域组合","检查"][i],22+i*226,y-36,224,72,act,["wand","grid","check"][i],25,31)
+	var tools := 3 if lab.active else 4
+	var width_tool := 676/tools
+	for i in tools:
+		var kind := 3 if tools==3 and i==2 else i
+		var act: Callable = [fill_notes,combinations,snapshots.open,check_or_finish][kind]
+		var x := 22+i*width_tool
+		var tool := flat(["自动笔记","区域组合",L.say("快照","Snap"),"检查"][kind],x,y-36,width_tool,72,act,["wand","grid","","check"][kind],25,28)
 		if data.focus: tool.modulate.a = 0.78
-		if i==0:
+		if kind==0:
 			tool.button_down.connect(func(): note_down_at = Time.get_ticks_msec())
 			tool.button_up.connect(func(): note_down_at = -1)
 			tool.tooltip_text = L.t("长按管理笔记")
-		if i: sheet(22+i*226,y-13,2,26,0,0,colors.edge)
+		elif kind==2:
+			tool.button_down.connect(func(): snapshots.down = Time.get_ticks_msec())
+			tool.button_up.connect(func(): snapshots.down = -1)
+			tool.tooltip_text = L.say("长按快速保存","Hold to save a snapshot")
+			icon(tool,"insignia/layers",28)
+			tint_icon(tool,colors.ink)
+			for k in snapshots.count(): sheet(x+71+12*k,y+23,7,7,4,0,colors.pop)
+		elif kind==3:
+			finish_button = tool
+			finish_button.pivot_offset = tool.size/2
+			can_finish = false
+		if i: sheet(x,y-13,2,26,0,0,colors.edge)
 	y = base+int(101*u)
 	var actions := [history.bind(true),history.bind(false),input_digit.bind(0),toggle_pen,hint]
 	for i in 5:
@@ -984,15 +1009,17 @@ func play() -> void:
 	note_strip.size = Vector2(width*model.n,digit_keys[0].size.y)
 	panel.add_child(note_strip)
 	var footer := base+int(234*u)
-	var teaching: bool = onboarding and not lab.active
+	var show_teaching: bool = onboarding and not lab.active
 	var room := panel_height()-footer-5
-	message = label("",footer,room,23 if teaching else 24,28,493 if teaching else 664)
-	if teaching:
+	message = label("",footer,room,23 if show_teaching else 24,28,493 if show_teaching else 664)
+	if show_teaching:
 		skip_guide = flat(L.say("跳过引导","Skip guide"),530,footer,170,room,finish_intro,"",24)
 		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	message.add_theme_color_override("font_color",colors.soft)
 	if lab.active: lab.controls(base)
 	refresh()
+	if onboarding and not lab.active and not dev.active:
+		teaching.open()
 
 func bottom_card(base: int,title: String,glyph: String,back: Callable) -> int:
 	var y := base-4
@@ -1103,12 +1130,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var code: int = event.keycode
 	if get_viewport().gui_get_focus_owner() is LineEdit: return
 	if code==KEY_ESCAPE and dev.back(): return
-	if dev.interacting(): return
+	if dev.interacting() or page=="finishing": return
+	if code==KEY_ESCAPE and page in ["snapshots","snapshot_detail","snapshot_confirm"]:
+		snapshots.back()
+		return
 	if code==KEY_ESCAPE and page=="preview_end":
 		victory.close_preview()
 		return
 	if code==KEY_ESCAPE and page in ["comfort","guide","songbook"]:
 		settings(preferences.paused)
+		return
+	if code==KEY_ESCAPE and page=="teaching":
+		teaching.close()
 		return
 	if code==KEY_ESCAPE and page=="credits":
 		preferences.credits.back()
@@ -1164,6 +1197,8 @@ func refresh(msg: String="") -> void:
 	if onboarding and not lab.active:
 		board.region_visible = lesson_step>0
 		if not msg: msg = teaching_text()
+	var prompt := finish_prompt()
+	if not msg: msg = prompt
 	message.text = msg
 	if msg.is_empty() and data.region: message.text = region_text()
 	if not message.text and not data.focus:
@@ -1284,7 +1319,72 @@ func history(backward: bool) -> void:
 		data.undo_seen = true
 		refresh(L.say("撤销可恢复上一步，不会清除已有的错填记录。","Undo restores your last move. Recorded mistakes still count."))
 
+var snapshots = preload("res://ui/snapshots.gd").new(self)
 var note_down_at := -1
+var finish_button: Button
+var can_finish := false
+
+func finish_prompt() -> String:
+	var moves: Dictionary = {} if lab.active or onboarding else model.last_singles()
+	var ready_to_fill := not moves.is_empty()
+	if can_finish!=ready_to_fill:
+		can_finish = ready_to_fill
+		finish_button.text = L.say("一键收尾","Finish") if can_finish else L.t("检查")
+		style_button(finish_button,can_finish,not can_finish)
+		icon(finish_button,"star" if can_finish else "check",27)
+		if can_finish and growth.p.effects and data.effects_strength>0:
+			var t := finish_button.create_tween().set_trans(Tween.TRANS_SINE)
+			t.tween_property(finish_button,"scale",Vector2.ONE*1.05,0.25)
+			t.tween_property(finish_button,"scale",Vector2.ONE,0.32)
+	if not can_finish: return ""
+	return L.say("剩余 %d 格均可确定，点「一键收尾」填完。","All %d blanks are determined. Tap Finish to fill them.") % moves.size()
+
+func check_or_finish() -> void:
+	if not can_finish:
+		check()
+		return
+	var moves: Dictionary = model.last_singles()
+	if moves.is_empty() or page!="play": return
+	page = "finishing"
+	panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	message.text = ""
+	# Animate a copy so a background save can never capture a partial finish.
+	if growth.p.effects and data.effects_strength>0:
+		board.model = preview_model(key)
+		var t := panel.create_tween()
+		for i in moves:
+			t.tween_callback(reveal_single.bind(i,moves[i]))
+			t.tween_interval(0.096)
+		t.tween_callback(complete_singles)
+	else: complete_singles()
+
+func reveal_single(i: int,d: int) -> void:
+	if page!="finishing": return
+	board.model.state["values"][i] = d
+	board.model.selected = i
+	board.model.state.notes[i] = 0
+	board.queue_redraw()
+	if data.sound:
+		var ch := AudioStreamPlayer.new()
+		panel.add_child(ch)
+		ch.stream = sound_note.stream
+		ch.volume_db = sound_note.volume_db-5
+		ch.pitch_scale = pow(2.0,(model.state["values"].count(0)-board.model.state["values"].count(0)-1)/12.0)
+		ch.play()
+
+func complete_singles() -> void:
+	if page!="finishing": return
+	var moves: Dictionary = model.last_singles()
+	for i in moves:
+		model.selected = i
+		model.state["values"][i] = moves[i]
+		model.state.notes[i] = 0
+		model.state.automatic[i] = 0
+	board.model = model
+	page = "play"
+	changed()
+
 
 func note_menu() -> void:
 	var y := bottom_card(game_header("notes"),"笔记管理","wand",play)
@@ -1318,6 +1418,7 @@ func delete_notes(all_notes: bool) -> void:
 func fill_notes(rebuild:=false) -> void:
 	grace_cell = -1
 	var counts: Dictionary = model.auto_notes(rebuild)
+	var gaps: Dictionary = model.note_gaps()
 	growth.assist(model.state,"自动笔记")
 	model.state.pencil_used = true
 	if page in ["notes","clear_notes"]: play()
@@ -1327,6 +1428,10 @@ func fill_notes(rebuild:=false) -> void:
 		msg = L.say("已更新 %d 格","Updated %d cells") % counts.updated
 		if rebuild: msg = L.say("已重建 %d 格笔记，可撤销","Rebuilt %d cells · Undo available") % counts.updated
 	if counts.kept: msg += L.say("，你改过的 %d 格已保留"," · Kept %d edited cells") % counts.kept
+	if gaps.protected: msg += L.say("，%d 格保留了你清空的笔记"," · %d cells kept empty by your edits") % gaps.protected
+	if gaps.excluded: msg += L.say("，%d 格有主动排除"," · %d cells have exclusions") % gaps.excluded
+	if gaps.linked: msg += L.say("，%d 格被区域组合联动隐藏"," · %d cells are hidden by combinations") % gaps.linked
+	if gaps.empty: msg += L.say("，%d 格暂无可证明候选，请检查错填"," · %d cells have no proven candidate. Check entries") % gaps.empty
 	refresh(msg)
 
 func combinations() -> void:
@@ -1457,15 +1562,17 @@ func _process(delta: float) -> void:
 		fit_panel()
 		panel.queue_redraw()
 		resume_redraws -= 1
+	if snapshots.down>=0 and page=="play" and Time.get_ticks_msec()-snapshots.down>=480:
+		snapshots.quick()
 	if note_down_at>=0 and page=="play" and Time.get_ticks_msec()-note_down_at>=480:
 		note_menu()
-	if page in ["play","combinations","hint","notes"] and not coach.reviewing:
+	if page in ["play","combinations","hint","notes","snapshots","snapshot_detail","snapshot_confirm"] and not coach.reviewing:
 		if dev.interacting() or (onboarding and not model.state.get("reading_done",false)): return
 		var previous := int(model.state.time)
 		model.state.time += delta
 		growth.p.seconds += delta
 		elapsed += delta
-		if previous != int(model.state.time):
+		if previous != int(model.state.time) and page not in ["snapshot_detail","snapshot_confirm"]:
 			update_clock()
 		if elapsed >= 10:
 			elapsed = 0
@@ -1501,7 +1608,7 @@ func pause_game() -> void:
 
 func confirm_reset() -> void:
 	screen("reset")
-	confirmation("重开","清空本局的数字与笔记并重置计时？",pause_game,reset,"确认重开")
+	confirmation("重开",L.say("将清空数字、笔记和本局快照，并重置计时。","Clear digits, notes and snapshots and reset the timer?") if snapshots.slots() else "清空本局的数字与笔记并重置计时？",pause_game,reset,"确认重开")
 
 func reset() -> void:
 	data.games.erase(key)
@@ -1518,6 +1625,7 @@ func win() -> void:
 	var owned: Array = skins.owned.keys()
 	var settled: Dictionary = growth.settle(key,model.state,today())
 	if settled.is_empty(): return
+	model.state.erase("slots")
 	last_result = settled
 	skins.unlock()
 	last_result.unlocked = skins.owned.keys().filter(func(k): return not k in owned)
@@ -1578,13 +1686,16 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_CLOSE_REQUEST]:
 		if page=="play" and note_strip: note_strip.reset()
 		note_down_at = -1
+		snapshots.down = -1
+		if page=="finishing": complete_singles()
 		music.suspend(true)
 		for channel in [player,sound_note,sound_win]: channel.stop()
+		if page in ["snapshots","snapshot_detail","snapshot_confirm"]: persist()
 		if page in ["play","combinations","hint","notes"]:
 			persist()
 			_pause_if_playing.call_deferred()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if dev.back(): return
+		if page=="finishing" or dev.back(): return
 		match page:
 			"lab": lab.exit()
 			"lab_menu": lab.list_cases()
@@ -1598,6 +1709,7 @@ func _notification(what: int) -> void:
 			"play": leave()
 			"reset": pause_game()
 			"clear_notes": note_menu()
+			"snapshots","snapshot_detail","snapshot_confirm": snapshots.back()
 			"stats": hub.profile()
 			"ongoing": games_back.call()
 			"delete": ongoing(games_offset)

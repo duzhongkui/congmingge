@@ -155,12 +155,16 @@ func create(k: String,m,animated: bool) -> void:
 	var subline := "%s   ·   %d × %d" % [L.t(h.LEVELS[m.n-3]),m.n,m.n]
 	if r.has("month"):
 		subline = L.say("解锁背景 · ","Backdrop · ")+Month.title(r.get("year",r.month),theme_id)
+	elif r.first_daily:
+		var total: int = h.growth.month_size(r.key.get_slice("/",2).left(7))
+		subline = L.say("本月挑战  %d → %d 天   ·   再完成 %d 天解锁背景","Month  %d → %d days   ·   %d more for the scene") % [r.daily_count-1,r.daily_count,total-r.daily_count]
 	elif h.data.timer and r.get("record",false) and r.get("previous_best",-1)>r.time:
 		subline = L.say("原纪录 %s    快了 %.2f 秒","Previous %s    %.2f s faster") % [h.time_text(r.previous_best),r.previous_best-r.time]
 	elif daily: subline = r.key.get_slice("/",2)+"   ·   "+subline
 	elif r.get("first_perfect",false): subline += L.say("   ·   首次三星","   ·   First 3 stars")
 	var caption = h.label(subline,90+off,49,25)
 	caption.add_theme_color_override("font_color",c.key)
+	fit(caption)
 	body = [title,caption]
 	star_labels.clear()
 	for i in 3:

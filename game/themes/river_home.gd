@@ -83,6 +83,7 @@ func painting(state: Dictionary,top: int,depth: int,margin:=0) -> void:
 	for item in [boat,friend]:
 		item.size = art.size
 		art.add_child(item)
+	if margin>0: return
 	var water = h.flat("",margin,top,720-2*margin,depth,func(): pass)
 	water.accessibility_name = L.say("轻触水面，小龟会游过来","Tap the river to call the turtle") if amount else state.title
 	water.gui_input.connect(friend.touch)
@@ -135,6 +136,12 @@ func album(month: int,night: bool) -> void:
 	var depth := 390
 	h.sheet(44,top-4,632,depth+8,4,0,GOLD)
 	painting(state,top,depth,48)
+	var period := preload("res://themes/viewer.gd").edition(h,month)
+	var view = h.flat("",48,top,624,depth,h.view_scene.bind(period,h.river_album.bind(month,night),true,night))
+	view.accessibility_name = L.say("全屏赏景","Full screen")
+	h.sheet(491,top+16,164,52,26,0,Color("132d31c9"))
+	var txt = h.label(L.say("全屏赏景","Full screen"),top+16,52,21,493,160)
+	txt.add_theme_color_override("font_color",Color.WHITE)
 	var y := top+depth+21
 	var spacing: int = (v.height-y-125)/4
 	for i in 12:
@@ -155,7 +162,10 @@ func album(month: int,night: bool) -> void:
 		tile.position = Vector2(x+7,row+7)
 		h.panel.add_child(tile)
 		v.caption(South.month_title(a),x+5,row+spacing-56,184,41,20 if L.english else 23,c.onkey if selected else c.ink)
-	var backdrops = h.flat(L.say("完成整月挑战，收藏当月画卷  ›","Complete a month to keep its scene  ›"),44,v.height-119,632,86,h.hub.backgrounds.bind(h.river_album.bind(month,night)),"",25)
+	var got: bool = h.growth.p.calendar_awards.has(period)
+	var text := L.say("设为首页背景","Set as home scene") if got else L.say("%d 月全勤解锁此背景  ›","Unlock with a full month · %02d  ›") % month
+	var action: Callable = h.hub.wallpaper.bind(period) if got else h.hub.preview_backdrop.bind(period,h.river_album.bind(month,night))
+	var backdrops = h.flat(text,44,v.height-119,632,86,action,"",25)
 	v.paint(backdrops,c.key)
 
 func journal(top: int,rail: int) -> void:
@@ -164,7 +174,7 @@ func journal(top: int,rail: int) -> void:
 	Seal.place(h.panel,Seal.DAY,0 if v.done else day,43,middle-33,66)
 	v.caption(L.say("江南游记","Daily journey"),127,middle-43,225,48,30,c.ink,HORIZONTAL_ALIGNMENT_LEFT)
 	v.caption(L.say("今日已盖印","Today sealed") if v.done else L.t("每日挑战"),128,middle+3,225,39,22,c.key,HORIZONTAL_ALIGNMENT_LEFT)
-	v.caption(h.hub.goal(v.today.left(7)),340,middle-40,287,80,23,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.caption(h.hub.goal(v.today.left(7)),312,middle-21,315,42,22,c.key,HORIZONTAL_ALIGNMENT_RIGHT)
 	v.caption("›",627,middle-40,60,80,40,c.key)
 	var b = h.flat("",27,top+5,666,rail-top-10,h.hub.open_daily)
 	b.accessibility_name = L.t("每日挑战")

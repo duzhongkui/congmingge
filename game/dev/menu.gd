@@ -7,6 +7,15 @@ const PAGES := [
 var year := 0
 var month := 1
 const CASES := {
+	"showcase":["快照 · 收尾 · 赏景","Snapshots · Finish · Scenes"],
+	"slots/empty":["空快照位","Empty slots"],"slots/two":["两份快照","Two slots"],
+	"slots/full":["快照已满","Full slots"],"slots/diff":["差异对比","Compare"],
+	"slots/restore":["恢复与计分","Restore & score"],"slots/dense":["9×9 笔记","9×9 notes"],
+	"finish/7":["专家 7×7","Expert 7×7"],"finish/8":["大师 8×8","Master 8×8"],"finish/9":["传奇 9×9","Legend 9×9"],
+	"finish/wrong":["有错填","Error"],"finish/double":["同行两空","Two blanks"],"finish/last":["最后一格","Last cell"],
+	"scenic/album":["江南十二景","Jiangnan"],"scenic/view":["全屏赏景","Full screen"],
+	"scenic/locked":["未解锁背景","Locked scene"],"scenic/owned":["已收藏背景","Owned scene"],
+	"scenic/month":["月度差一天","Month finale"],"scenic/year":["年度差一天","Year finale"],
 	"effects":["本次更新 · 效果预览","What’s new · Preview"],
 	"arrival/month":["月度背景","Monthly"],"arrival/year":["年度背景","Annual"],
 	"arrival/batch":["同时解锁","Multiple"],"arrival/still":["关闭动效","No motion"],
@@ -163,8 +172,31 @@ func effects() -> void:
 	cases(["notes/protect","song/whisper","rewards"])
 	label(L.say("点 DEV 可重播或返回效果预览，退出调试恢复正式进度。","Tap DEV to replay or pick a preview. Exit restores your save."),104,23)
 
+func showcase() -> void:
+	h.screen("dev")
+	h.panel.set_meta("effects_menu",true)
+	h.heading(title("showcase"),h.dev.center)
+	body = Control.new()
+	body.size = Vector2(648,1160)
+	body.position = Vector2(34,90)
+	h.panel.add_child(body)
+	y = 0
+	label(L.say("棋盘快照","Snapshots"))
+	cases(["slots/empty","slots/two","slots/full"])
+	cases(["slots/diff","slots/restore","slots/dense"])
+	label(L.say("一键收尾 · 第二排应保留检查按钮","Finish · second row keeps Check"))
+	cases(["finish/7","finish/8","finish/9"])
+	cases(["finish/wrong","finish/double","finish/last"])
+	label(L.say("赏景与背景收藏","Scenes & rewards"))
+	cases(["scenic/album","scenic/view"])
+	cases(["scenic/locked","scenic/owned"])
+	cases(["scenic/month","scenic/year"])
+	cases(["calendar/four","calendar/five","calendar/six"])
+	label(L.say("使用独立测试档。点 DEV 可重置或更换场景。","Sandbox only. Use DEV to replay or switch."),94,23)
+
 func quick() -> void:
-	cases(["effects","notes/protect"],0)
+	cases(["showcase"],0)
+	cases(["effects","notes/protect"])
 	cases(["first","compare"],0)
 	cases(["last","multiple"])
 	cases(["rewards","theme/all"])

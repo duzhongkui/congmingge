@@ -176,7 +176,7 @@ func cups(year:=0,offset:=0) -> void:
 	h.sheet(37,102,646,187,0,0,Color("153632",0.52) if south else Color("101b37",0.42))
 	seal(year,0,62,111,164)
 	var heading = h.label("%d  ·  %s" % [year,L.t("年度大师")],116,60,34,228,411)
-	var caption = h.label(L.say("已收集  %d / 12","Collected  %d / 12") % count,180,48,25,228,411)
+	var caption = h.label(L.say("年度限定背景   %d / 12","Annual scene  %d / 12") % count,180,48,25,228,411)
 	for node in [heading,caption]: node.add_theme_color_override("font_color",Color.WHITE)
 	for i in 12:
 		var lit: bool = p.calendar_awards.has("%04d-%02d" % [year,i+1])
@@ -258,7 +258,7 @@ func annual(year: int,offset: int) -> void:
 
 func rules(source: ScrollContainer=null) -> void:
 	page(L.t("成长规则"),levels.bind(source.scroll_vertical if source else 0))
-	h.reading(L.t("通关、零错误、独立解题各得一星，保留单局最高星级。\n\n笔记、区域组合和查看观察方向保留独立解题星。主动查看解法、检查答案或开启即时纠错会影响此星。任何检查模式都会记录错填，撤销不清除错误。\n\n无辅助任务、竞速和无辅助技巧勋章要求不使用自动笔记、区域组合或任何提示及答案检查。心算还要求不做手写笔记。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重玩得 10%，每天最多 50 点。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章，集齐同一年 12 枚获得年度大师。日期回退时暂停日期奖励。"),124,h.panel_height()-170,18)
+	h.reading(L.t("通关、零错误、独立解题各得一星，保留单局最高星级。\n\n笔记、区域组合和查看观察方向保留独立解题星。主动查看解法、检查答案或开启即时纠错会影响此星。任何检查模式都会记录错填，撤销不清除错误。\n\n无辅助任务、竞速和无辅助技巧勋章要求不使用自动笔记、区域组合或任何提示及答案检查。心算还要求不做手写笔记。\n\n入门到传奇分别对应 3×3 至 9×9，基础经验依次为 5、12、30、60、90、120、150。额外每星加 20%，首次完成当天或补做的每日挑战加 50%。重玩得 10%，每天最多 50 点。\n\n通关、任务及成就自动发奖。速度成就只算第一次挑战，重开失去资格。\n\n每日挑战可补做，连续游玩只认实际通关日。集齐当月全部日期获得月徽章和限定背景，同年集齐 12 枚可获年度大师和年度背景。日期回退时暂停日期奖励。"),124,h.panel_height()-170,18)
 
 func achievements() -> void:
 	page(achievements_title(),profile)
@@ -783,16 +783,19 @@ func preview_backdrop(id: String,back: Callable) -> void:
 		h.panel.add_child(shield)
 		h.sheet(0,0,720,111,0,0,h.colors.bg)
 		h.heading(title,back)
-		h.label(id,0,88,22,526,164)
+		h.flat(L.say("全屏赏景","Full screen"),542,6,156,75,h.view_scene.bind(id,preview_backdrop.bind(id,back)),"",22)
 		h.sheet(0,height-137,720,137,0,0,h.colors.bg)
 		h.btn(L.say("恢复默认背景","Restore default") if active else L.say("用作首页背景","Set as home scene"),43,height-115,634,wallpaper.bind("" if active else id),89,true,29)
 	else:
 		page(title,back)
 		h.label(id,144,90,35)
 		month_art(id,0,259,720,480)
+		h.flat("",0,259,720,480,h.view_scene.bind(id,preview_backdrop.bind(id,back))).accessibility_name = L.say("全屏赏景","Full screen")
 		var prompt := L.say("集齐当年 12 枚月徽章解锁","Earn all 12 monthly badges to unlock") if id.length()==4 else L.say("完成当月全部每日挑战解锁","Complete every day of this month to unlock")
 		h.label(prompt,765,120,28)
-		h.menu("返回",height-145,back,true)
+		h.label(journal.backdrop_progress(id),870,83,24)
+		h.btn(L.say("全屏赏景","Full screen"),37,height-145,306,h.view_scene.bind(id,preview_backdrop.bind(id,back)),92,false,26)
+		h.btn(L.say("前往每日挑战","Go to challenge") if id<=h.today().left(7) else L.say("查看日历","Calendar"),358,height-145,325,journal.go_to_reward.bind(id),92,true,26)
 
 func wallpaper(period: String,notify:=true) -> void:
 	if period and not p.calendar_awards.has(period): return

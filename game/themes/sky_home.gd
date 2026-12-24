@@ -65,6 +65,7 @@ func caption(txt: String,x: int,y: int,w: int,ht: int,fs: int,color: Color,align
 	l.add_theme_color_override("font_color",color)
 	l.add_theme_color_override("font_outline_color",color)
 	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
 
 func paint(b: Button,fg: Color,bg:=Color.TRANSPARENT,r:=24,border:=Color.TRANSPARENT) -> void:
@@ -202,9 +203,8 @@ func level_button(i: int,x: int,y: int,w: int,ht: int,txt: String,fs:=27) -> But
 	return b
 
 func links(y: int,fg: Color) -> void:
-	var daily = h.flat("每日挑战",141,y,438,86,h.hub.open_daily,"check" if done else "date",28,35)
+	var daily = h.flat(L.t("每日挑战"),41,y,638,86,h.hub.open_daily,"check" if done else "date",25,31)
 	paint(daily,fg)
-	if not done: h.sheet(449 if not L.english else 419,y+19,11,11,6,0,Color("ff9e36"))
 
 
 func orbit() -> void:
@@ -330,24 +330,6 @@ class Bookmark:
 		var h := size.y
 		draw_colored_polygon([Vector2.ZERO,Vector2(w,0),Vector2(w,h),Vector2(w*0.5,h-8),Vector2(0,h)],Color("e77d39"))
 
-func daily_text() -> String:
-	var month := today.left(7)
-	var n: int = h.growth.p.months.get(month,0)
-	if n>=h.growth.month_size(month): return L.say("这幅画已收藏，去看看你的月徽章","Your new artwork and badge are ready")
-	if done: return L.say("今天的爪印已盖好","Today's paw print is in the journal")
-	var daily: String = h.daily_id(today)
-	if h.data.games.has(daily):
-		var tally: String = h.preview_model(daily).progress()
-		var left := int(tally.get_slice("/",1))-int(tally.get_slice("/",0))
-		return L.say("今天已填 %s 格 · 还差 %d 格","Today  %s cells filled  ·  %d to go") % [tally,left]
-	if n in [6,13,20]:
-		var trophy: String = L.t(h.hub.TROPHIES[(n+1)/7])
-		return L.say("今天解开，就能拿到%s","Solve today's puzzle to earn %s") % trophy
-	var side := int(daily[0])
-	var size := "%d×%d" % [side,side]
-	if n==0: return L.say("今天是 %s，来盖第一枚爪印","Today  %s  ·  Collect your first paw print") % size
-	return L.say("今天是 %s，来盖第 %d 枚爪印","Today  %s  ·  Collect paw print #%d") % [size,n+1]
-
 func daily_note(y: int) -> void:
 	var brown: Color = c.ink
 	var pine: Color = c.key
@@ -369,8 +351,17 @@ func daily_note(y: int) -> void:
 	var arrow = h.picture("icons/left.svg",624,y+15,32,32)
 	arrow.flip_h = true
 	arrow.modulate = muted
-	caption(daily_text(),60,y+54,604,42,23,pine,HORIZONTAL_ALIGNMENT_LEFT)
-	h.sheet(60,y+101,597,2,1,0,c.edge)
+	var count: int = h.growth.p.months.get(today.left(7),0)
+	var total: int = h.growth.month_size(today.left(7))
+	var progress := "%d / %d" % [count,total]
+	if not L.english:
+		var daily: String = h.daily_id(today)
+		if done: progress += "   ·   今日已盖印"
+		elif h.data.games.has(daily): progress += "   ·   已填 "+h.preview_model(daily).progress()
+		else: progress += "   ·   今日 "+daily.left(1)+"×"+daily.left(1)
+	caption(progress,60,y+49,602,43,23,pine,HORIZONTAL_ALIGNMENT_LEFT)
+	h.sheet(60,y+93,597,5,2,0,c.edge)
+	if count: h.sheet(60,y+93,597.0*count/total,5,2,0,pine)
 	for i in 7:
 		var date: String = h.growth.shift(today,i-6)
 		var weekday := (int(Time.get_datetime_dict_from_datetime_string(date,true).weekday)+6)%7
@@ -511,7 +502,8 @@ func handheld() -> void:
 		h.sheet(x,footer+6,238,82,41,0,Color("4f5350"))
 		var b = h.flat(L.say("等级奖励","Rewards") if i else "每日挑战",x,footer,238,81,h.hub.levels if i else h.hub.open_daily,"trophy" if i else "date",26,30)
 		paint(b,Milk,InkBlue,41,Color("43535d"))
-		if not i and not done: h.sheet(x+202,footer+17,11,11,6,0,Color("ffbd32"))
+		if not i and not done:
+			h.sheet(x+202,footer+17,11,11,6,0,Color("ffbd32"))
 
 func boot_sound(button: Button) -> void:
 	if h.data.sound:
@@ -568,7 +560,7 @@ func landscape() -> void:
 	caption(L.t("每日挑战")+"  ·  "+str(symbols[c.id][int(L.english)]),98,row+14,271,91,25,c.ink)
 	var daily = h.flat("",34,row+14,335,91,h.hub.open_daily)
 	daily.accessibility_name = L.t("每日挑战")
-	caption(h.hub.goal(today.left(7)),379,row+18,260,82,21,c.key)
+	caption(h.hub.goal(today.left(7)),348,row+29,295,50,21,c.key)
 	h.flat("",379,row+16,303,88,h.hub.open_daily).accessibility_name = L.t("挑战日历")
 	caption("›",639,row+16,42,84,34,c.key)
 	var tabs := row+133

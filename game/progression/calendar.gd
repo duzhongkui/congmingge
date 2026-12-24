@@ -85,10 +85,46 @@ func _init(host) -> void:
 	g = h.growth
 	p = g.p
 
+func missed(month: String) -> int:
+	var count := 0
+	for d in range(1,g.month_size(month)+1):
+		var date := month+"-%02d" % d
+		if date>=g.today: break
+		if not h.data.days.has(date): count += 1
+	return count
+
+func backdrop_progress(period: String) -> String:
+	if p.calendar_awards.has(period): return period+L.say("  ·  限定背景已解锁","  ·  Scene unlocked")
+	if period.length()==4:
+		return L.say("%s 年已集齐 %d / 12 枚月徽章，集齐解锁年度背景","%s  ·  %d / 12 badges toward the annual scene") % [period,g.full_months(period)]
+	if period>g.today.left(7): return period+L.say(" 开放挑战，全勤解锁背景"," opens then · Complete the month to unlock")
+	var info := "%s   %d/%d" % [period,p.months.get(period,0),g.month_size(period)]
+	var left := missed(period)
+	return info+(L.say("  ·  可补做 %d 天","  ·  %d to catch up") % left if left else L.say("  ·  全勤解锁背景","  ·  Full month unlocks scene"))
+
+func go_to_reward(period: String) -> void:
+	h.hub.from_home = true
+	if period.length()==4:
+		for m in range(1,13):
+			var month := period+"-%02d" % m
+			if not p.calendar_awards.has(month):
+				period = month
+				break
+	if period>g.today.left(7):
+		selected = g.today
+		choose(int(period.left(4)))
+		return
+	for d in range(1,g.month_size(period)+1):
+		var date := period+"-%02d" % d
+		if date<=g.today and not h.data.days.has(date):
+			show_day(date)
+			return
+	open(period)
+
 func goal(month: String) -> String:
 	var count: int = p.months.get(month,0)
 	var total: int = g.month_size(month)
-	if count>=total: return L.say("本月画页完成","Month complete")
+	if count>=total: return L.say("钻石杯 · 月徽章","Diamond · Badge") if h.colors.id!="south" else L.say("全月集印 · 月徽章","Seals · Badge")
 	var target := mini(count/7+1,4)
 	var need: int = (total if target==4 else target*7)-count
 	if h.colors.id=="south":
@@ -141,8 +177,28 @@ func show_day(date: String) -> void:
 	h.flat(title,156,nav_y,408,72,choose.bind(int(month.left(4))),"down",30,25)
 	if history: arrow(572,nav_y,true,open.bind(later),"下月")
 	art = h.hub.month_art(month,36,art_y,648,art_height)
-	if south: art.bind_scroll()
-	h.flat("",36,art_y,648,art_height,open_selected).accessibility_name = Art.title(month,h.colors.id)
+	if south: art.bind_scroll(false)
+	var got: bool = p.calendar_awards.has(month)
+	var scene_name := Art.title(month,h.colors.id)
+	var launch = h.flat("",36,art_y,648,art_height,preview_selected)
+	launch.accessibility_name = L.say("全屏预览 · ","Full screen · ")+scene_name
+	var by := art_y+art_height-65
+	h.sheet(45,by,630,56,17,0,Color("071a2ac9"))
+	var tag := L.say("已解锁","Unlocked") if got else L.say("全勤解锁","Full month")
+	var line := (L.say("画卷背景 · ","Scene · ") if south else L.say("限定背景 · ","Scene · "))+scene_name+"   "+tag+"  ›"
+	var scene_title = h.label(line,by,56,22,48,416)
+	scene_title.add_theme_color_override("font_color",Color.WHITE)
+	var fs := 22
+	while fs>16 and h.theme.default_font.get_string_size(line,0,-1,fs).x>405: fs -= 1
+	scene_title.add_theme_font_size_override("font_size",fs)
+	if got:
+		var active: bool = h.data.wallpaper==month
+		var apply = h.btn(L.say("使用中","In use") if active else L.say("设为首页背景","Set as home"),472,by,201,h.hub.wallpaper.bind(month),56,true,20)
+		apply.disabled = active
+	else:
+		var days := missed(month)
+		var status := L.say("可补做 %d 天","%d to catch up") % days if days else L.say("漏签可补做","Catch-up available")
+		h.label(status,by,56,20,464,204).add_theme_color_override("font_color",Color("ffdf93"))
 	var count: int = p.months.get(month,0)
 	h.sheet(530,grid_top-114,150,52,26,0,h.colors.peer)
 	h.flat(L.say("我的背景","Backdrops"),524,grid_top-120,162,64,open_scenes,"",23).add_theme_color_override("font_color",h.colors.key)
@@ -186,8 +242,7 @@ func show_day(date: String) -> void:
 
 func summary(month: String) -> String:
 	var count: int = p.months.get(month,0)
-	if h.colors.id=="south": return L.say("已盖 %d 枚  ·  ","%d stamps  ·  ") % count+goal(month)
-	return L.say("已完成 %d 天  ·  ","%d completed  ·  ") % count+goal(month)
+	return "%d / %d  ·  " % [count,g.month_size(month)]+goal(month)
 
 func date_stamp(pos: Vector2,side: int) -> void:
 	if h.colors.id=="handheld":
@@ -205,6 +260,9 @@ func pick(date: String) -> void:
 	var first: int = h.panel.get_child_count()
 	detail(date,h.panel_height()-292)
 	details = h.panel.get_children().slice(first)
+
+func preview_selected() -> void:
+	h.view_scene(selected.left(7),show_day.bind(selected))
 
 func open_selected() -> void:
 	collection(selected.left(7),show_day.bind(selected))
@@ -273,7 +331,9 @@ func sheet(date: String) -> void:
 	var south: bool = h.colors.id=="south"
 	h.label(L.say("江南游记","Jiangnan Journal") if south else "每日挑战",top+33,74,35)
 	h.flat("",603,top+27,87,70,close,"cross").accessibility_name = L.say("收起","Dismiss")
-	h.flat(summary(date.left(7)),34,top+100,652,81,show_day.bind(date),"book-open" if south else "trophy",25)
+	h.flat(summary(date.left(7)),34,top+96,652,60,show_day.bind(date),"book-open" if south else "trophy",25)
+	var reward := L.say("已解锁背景 · ","Unlocked · ") if p.calendar_awards.has(date.left(7)) else L.say("全勤解锁背景 · ","Full month unlocks · ")
+	h.label(reward+Art.title(date.left(7),h.colors.id),top+155,42,22).add_theme_color_override("font_color",h.colors.key)
 	detail(date,top+200)
 	for child in h.panel.get_children().slice(start): child.reparent(surface,false)
 	# Keep the input shield and the scrim fixed over the whole home screen.
@@ -320,7 +380,7 @@ func after_daily(id: String) -> void:
 	before.size = art.size
 	h.panel.add_child(before)
 	if south:
-		before.bind_scroll()
+		before.bind_scroll(false)
 		if impressions.has(date): impressions[date].hide()
 	info.text = L.say("已完成 %d 天","%d completed") % (count-1)
 	var moving := Control.new()
@@ -374,6 +434,7 @@ func collection(month: String, back: Callable) -> void:
 	var height := clampi(h.panel_height()/4,249,364)
 	h.hub.month_art(month,34,105,652,height).backdrop = true
 	h.hub.seal(year,index,246,105+(height-228)/2,228)
+	h.flat("",34,105,652,height,h.view_scene.bind(month,collection.bind(month,back))).accessibility_name = L.say("全屏赏景","Full screen")
 	var y := 117+height
 	var info := "%s  ·  %d / %d" % [month,count,total]
 	if p.editions.has(month): info += L.say("    获得于  ","    Earned  ")+p.editions[month]
@@ -385,7 +446,7 @@ func collection(month: String, back: Callable) -> void:
 		h.sheet(45,y,630,84,23,0,h.colors.peer if earned else h.colors.card)
 		if i==3: h.hub.seal(year,index,84,y+8,67)
 		else: h.hub.emblem(h.panel,0,i+1 if earned else 0,86,y+11,62,true)
-		h.label(h.hub.TROPHIES[i+1],y,84,26,164,190)
+		h.label(h.hub.TROPHIES[i+1] if i<3 else L.say("钻石杯\n月徽章与背景","Diamond\nBadge + scene"),y,84,26 if i<3 else 21,164,190)
 		h.sheet(365,y+37,140,10,5,0,h.colors.edge)
 		if count: h.sheet(365,y+37,140.0*mini(count,target)/target,10,5,0,h.colors.key)
 		h.label("%d / %d" % [mini(target,count),target],y,84,24,522,133)
@@ -401,7 +462,7 @@ func collection(month: String, back: Callable) -> void:
 		for i in end:
 			if not h.data.days.has(month+"-%02d" % (i+1)): remaining += 1
 		var title := L.say("还有 %d 天可以补做","%d past challenges available") % remaining if remaining else goal(month)
-		h.label(title,y,84,26)
+		h.label(title+L.say("  ·  全勤解锁首页背景","  ·  Full month unlocks scene"),y,84,23)
 	y += 103
 	h.btn("挑战日历",45,y,303,open.bind(month),80,false,26)
 	h.btn("全勤徽章",366,y,305,h.hub.cups.bind(year),80,false,26)
@@ -441,7 +502,7 @@ func southern_collection(month: String, back: Callable) -> void:
 			if not h.data.days.has(month+"-%02d" % (i+1)): remaining += 1
 		var caption := L.say("还有 %d 天可以补做","%d past challenges available") % remaining if remaining else goal(month)
 		h.label(caption,y,62,27)
-		h.label(L.say("本月每天都盖上印章，即可收藏这幅画。","Stamp every day of the month to collect this painting."),y+70,83,24,50,620)
+		h.label(L.say("集齐全月印章，获得月徽章并解锁这幅首页背景。","Stamp every day for the monthly badge and home scene."),y+70,83,24,50,620)
 	y += 189+extra/3
 	h.btn("挑战日历",45,y,303,open.bind(month),83,false,26)
 	h.btn(L.say("江南印谱","Jiangnan seals"),366,y,305,h.hub.cups.bind(year),83,true,26)

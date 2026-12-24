@@ -217,7 +217,9 @@ func snapshot() -> Array:
 	return [state["values"].duplicate(),state.notes.duplicate(),selected,state.automatic.duplicate(),state.excluded.duplicate(),state.strikes.duplicate(true),state.premises.duplicate(),state.edited_notes.duplicate(),state.omitted.duplicate()]
 
 func record(before: Array) -> void:
-	if before == snapshot(): return
+	var after := snapshot()
+	if before.size()>9: after.append(pencil)
+	if before==after: return
 	state.past.append(before)
 	if state.past.size() > 150: state.past.pop_front()
 	state.future.clear()
@@ -226,8 +228,11 @@ func history(undo: bool) -> void:
 	var src: Array = state.past if undo else state.future
 	var dst: Array = state.future if undo else state.past
 	if src.is_empty(): return
-	dst.append(snapshot())
-	var item: Array = src.pop_back()
+	dst.append(snapshot()+[pencil] if src.back().size()>9 else snapshot())
+	load_position(src.pop_back())
+
+func load_position(item: Array) -> void:
+	hint_focus = -1
 	state["values"] = item[0]
 	state.notes = item[1]
 	selected = item[2]
@@ -238,7 +243,57 @@ func history(undo: bool) -> void:
 	state.premises = item[6] if item.size()>6 else {}
 	state.edited_notes = item[7] if item.size()>7 else handwritten_cells()
 	state.omitted = item[8] if item.size()>8 else {}
+	if item.size()>9: pencil = item[9]
 	rebuild_filter()
+
+# Only board data travels with a checkpoint. Scores and history stay in the run.
+const RECOVERY := 3
+
+func save_slot(slot: int) -> void:
+	if slot<0 or slot>RECOVERY: return
+	store_position(slot,snapshot())
+
+func store_position(slot: int,position: Array) -> void:
+	if not state.has("slots"): state.slots = {}
+	state.slots[slot] = {"position":position.duplicate(true)+[pencil],"time":state.time}
+
+func restore_slot(slot: int) -> bool:
+	var before := snapshot()+[pencil]
+	if before==state.slots[slot].position: return false
+	load_position(state.slots[slot].position.duplicate(true))
+	record(before)
+	remember()
+	return true
+
+func protect_notes(before: Array) -> void:
+	if before[1].any(func(bits): return bits!=0) or before[7] or before[8]:
+		store_position(RECOVERY,before)
+
+# All missing numbers must be forced in both directions. Never reveal which
+# cell is incorrect, and never fill from the answer array.
+func last_singles() -> Dictionary:
+	if n<7: return {}
+	var rows := {}
+	var cols := {}
+	var v: Array = state["values"]
+	for i in v.size():
+		if v[i]:
+			if v[i]!=answer[i]: return {}
+			continue
+		if rows.has(i/n) or cols.has(i%n): return {}
+		rows[i/n] = i
+		cols[i%n] = i
+	# A single remaining cell is also eligible. The player may finish it with the same shortcut.
+	var moves := {}
+	for i in rows.values():
+		var row := n*(n+1)/2
+		var col := row
+		for j in n:
+			row -= int(v[i/n*n+j])
+			col -= int(v[j*n+i%n])
+		if row!=col or row!=answer[i]: return {}
+		moves[i] = row
+	return moves
 
 # A single key and a swept row of keys share one undoable edit.
 func toggle_notes(bits: int) -> void:
@@ -375,8 +430,8 @@ func candidates(changed: int = -1,digit: int = 0) -> Array:
 				if not state["values"][i]: masks[i] |= 1 << row[k]
 	return masks
 
-# Protection belongs to the cell, even after its last note was erased.
-# Keep per-digit provenance separately for "Clear auto notes".
+# A cell with remaining handwritten candidates stays protected. Once the user
+# clears every candidate, it becomes an ordinary blank cell again.
 func auto_notes(rebuild:=false) -> Dictionary:
 	var before := snapshot()
 	var masks := candidates()
@@ -384,7 +439,10 @@ func auto_notes(rebuild:=false) -> Dictionary:
 	var kept := 0
 	for i in n*n:
 		if state["values"][i]: continue
-		var edited: bool = state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0
+		if state.notes[i]==0:
+			state.edited_notes.erase(i)
+			state.omitted.erase(i)
+		var edited: bool = state.notes[i]!=0 and (state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0)
 		if edited and not rebuild:
 			kept += 1
 			continue
@@ -394,14 +452,34 @@ func auto_notes(rebuild:=false) -> Dictionary:
 		state.automatic[i] = bits
 		state.notes[i] = bits
 	if rebuild:
+		if updated: protect_notes(before)
 		state.edited_notes.clear()
 		state.omitted.clear()
 	record(before)
 	return {"updated":updated,"kept":kept}
 
+# Explain an apparently empty cell without changing the protection rules.
+# This keeps manual deletions and hint exclusions intact while allowing the UI
+# to tell the player why a candidate is not visible.
+func note_gaps() -> Dictionary:
+	var out := {"protected":0,"excluded":0,"linked":0,"empty":0}
+	for i in n*n:
+		if state["values"][i]: continue
+		var manual: bool = state.notes[i]!=0 and (state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0)
+		if manual:
+			continue
+		if state.excluded.has(i) and state.excluded[i]:
+			out.excluded += 1
+		elif state.notes[i] and visible_notes(i,true)==0:
+			out.linked += 1
+		elif state.notes[i]==0:
+			out.empty += 1
+	return out
+
 func clear_notes(all_notes: bool) -> void:
 	var before := snapshot()
 	if all_notes:
+		protect_notes(before)
 		state.edited_notes.clear()
 		state.omitted.clear()
 	for i in n*n:
