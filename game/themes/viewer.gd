@@ -110,7 +110,8 @@ func load_scene() -> void:
 	var scene := South.sample(number,night) if south else {}
 	var unlocked: bool = h.growth.p.calendar_awards.has(period)
 	var progress: int = h.growth.full_months(period.left(4)) if period.length()==4 else h.growth.p.months.get(period,0)
-	var amount: float = h.data.effects_strength if h.growth.p.effects and unlocked else 0.0
+	# River motion belongs to the scenery. Ownership only gates equipping the wallpaper.
+	var amount: float = h.data.effects_strength if h.growth.p.effects else 0.0
 	var image := Art.new(period,style,progress,unlocked,night,amount,scene)
 	# Extend the picture's palette into the margins without stretching the scene.
 	if DisplayServer.get_name()!="headless":
@@ -121,8 +122,9 @@ func load_scene() -> void:
 	image.backdrop = true
 	image.size = image.art.get_size()
 	if south:
+		image.river_album = album
 		image.size = Boat.CANVAS
-		friend = Friend.new(number,scene.hour,"",night,amount)
+		friend = Friend.new(number,scene.hour,scene.festival,night,amount)
 		for layer in [Boat.new(scene,amount),friend]:
 			layer.size = image.size
 			image.add_child(layer)

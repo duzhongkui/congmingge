@@ -10,7 +10,7 @@ const REPORT := "user://dev_tests.json"
 const QUICK := ["first","compare","last","multiple"]
 const ORIGINAL := ["data","growth","hub","skins","gallery","model","key","proof","proof_index","elapsed",
 	"last_result","reward_text","preview_history","preview_key","choices","home_board","onboarding",
-	"lesson_step","recovered","hub_back","games_back","games_offset","return_game","orbit_preview"]
+	"recovered","hub_back","games_back","games_offset","return_game","orbit_preview"]
 var h
 var backup
 var fixtures

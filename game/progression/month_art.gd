@@ -35,6 +35,7 @@ var speed := 0.0
 var variant: int
 var vintage: float
 var backdrop := false
+var river_album := false
 var feather := false
 var title_text := ""
 var stamps := 0
@@ -136,7 +137,7 @@ func ink_painting() -> void:
 	var region := Rect2((dims-visible)*Vector2(0.5,0.58),visible)
 	var rect := Rect2(Vector2.ZERO,size)
 	draw_texture_rect_region(art,rect,region)
-	if not full:
+	if not full and not river_album:
 		var veil := 0.72-0.52*clampf(light,0.0,1.0)
 		draw_rect(rect,Color(Color("0b222b") if night else Color("fff7dc"),veil))
 		draw_rect(rect.grow(-5),Color(Color("bb9056"),0.72),false,2.0,true)

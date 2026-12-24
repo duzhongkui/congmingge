@@ -219,7 +219,16 @@ func scenarios() -> void:
 	assert(ui.page=="pause" and ui.model.state.teaching==1)
 	dev.center()
 	dev.resume()
-	assert(ui.onboarding and ui.lesson_step==1)
+	assert(ui.onboarding and ui.page=="teaching" and ui.teaching.step==1)
+	for i in ui.teaching.TOTAL:
+		dev.run("tutorial/"+str(i+1))
+		assert(ui.page=="teaching" and ui.teaching.step==i)
+	await process_frame
+	for i in ui.Kit.IDS.size():
+		var old_skin = ui.skins.id
+		dev.overlay.switch_skin()
+		await process_frame
+		assert(ui.skins.id!=old_skin and ui.teaching.step==5 and ui.page=="teaching")
 	dev.run("skipped")
 	assert(not ui.onboarding)
 	dev.center()

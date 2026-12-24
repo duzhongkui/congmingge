@@ -121,7 +121,7 @@ func run():
 		await snap("gallery")
 		ui.data.intro = false
 		ui.start("4-0/0")
-		ui.pick(ui.model.selected)
+		ui.teaching.show_step(3)
 		await snap("intro")
 		ui.finish_intro()
 		ui.toggle_focus()

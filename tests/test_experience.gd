@@ -29,6 +29,13 @@ func opening() -> void:
 	ui.teaching.close()
 	assert(ui.data.intro and not ui.onboarding and ui.page=="play")
 	assert(ui.model.state["values"]==saved_values and ui.model.state.time==0)
+	# Earn the two early badges through real moves after dismissing the lesson.
+	ui.pick(next_index())
+	ui.toggle_pen()
+	ui.input_digit(1)
+	ui.toggle_pen()
+	ui.input_digit(ui.model.answer[ui.model.selected])
+	assert(ui.key==id and ui.model.state.badges_in_play.size()==2)
 	ui.settings(true)
 	ui.guide()
 	ui.preferences.restart_guide()
@@ -112,7 +119,7 @@ func victory() -> void:
 	assert(ui.last_result.first_daily and ui.data.days.has(ui.today()))
 	# The daily round earned two badges before the other board was opened.
 	assert(ui.last_result.xp+result.xp==ui.growth.p.xp)
-	assert(ui.last_result.xp>=ui.growth.p.xp-xp)
+	assert(ui.last_result.xp>ui.growth.p.xp-xp)
 	ui.hub.after_daily(k)
 	assert(ui.hub.journal.selected==ui.today() and ui.data.completed==2)
 	ui.start(k)

@@ -26,6 +26,8 @@ func _init(host) -> void:
 		dock(h.dev.dock)
 	elif h.page=="home" and h.dev.scene.begins_with("arrival/"):
 		badge.position = Vector2(629,205)
+	elif h.page=="teaching":
+		badge.position = Vector2(629,size.y-64)
 	elif h.page=="play":
 		var top := preload("res://themes/scenery.gd").board_top(size.y)
 		badge.size.y = 47 if h.data.show_target else 40
@@ -88,6 +90,8 @@ func expand() -> void:
 	var y := top+186
 	if h.page=="play":
 		row(y,[L.say("切换主题","Theme"),L.say("选格增强","Stronger fill"),L.say("关联底色","Peers"),L.say("候选风格","Notes")],[switch_skin,toggle.bind("debug_frame"),toggle.bind("peers"),toggle.bind("debug_classic")])
+	elif h.page=="teaching":
+		row(y,[L.say("切换主题","Theme"),L.say("教学步骤","Steps"),L.say("设备模拟","Device"),L.say("界面检查","Inspect UI")],[switch_skin,h.dev.select.bind(1),h.dev.select.bind(6),bounds])
 	else:
 		row(y,[L.say("界面检查","Inspect UI"),L.say("模拟后台","Background"),L.say("恢复前台","Resume")],[bounds,background.bind(false),background.bind(true)])
 	var recent: bool = h.dev.scene.get_slice("/",0) in ["slots","finish","scenic"]
@@ -222,4 +226,5 @@ func switch_skin() -> void:
 	h.skins.owned[next] = true
 	h.skins.apply(next)
 	h.persist()
-	h.play()
+	if h.page=="teaching": h.teaching.open(h.teaching.from_home,h.teaching.step)
+	else: h.play()

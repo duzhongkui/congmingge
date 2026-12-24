@@ -13,13 +13,14 @@ BUILD = ROOT / "build"
 ENGINE = os.environ.get("GODOT_BIN", r"E:\DevTools\Godot\Godot_v4.8-stable_win64_console.exe")
 JIANGNAN_TESTS = ("jiangnan", "south_audio", "south_keepsakes", "river_swim", "screen_edges")
 SUITES = {
-    "ui": ("experience", "dev", "play", "themes", "collectibles", "showcase", "sky", "hub", "credits", *JIANGNAN_TESTS),
+    "ui": ("experience", "teaching", "dev", "play", "themes", "collectibles", "showcase", "sky", "hub", "credits", *JIANGNAN_TESTS),
     "jiangnan": JIANGNAN_TESTS,
     "hints": ("single_moves", "notes", "lessons", "hint_text", "hint_board", "play", "growth"),
     "growth": ("growth", "hub", "lessons"),
     "rules": ("round", "reasoner"),
 }
 MARKERS = {
+    "teaching": "PASS Teaching controls",
     "experience": "PASS in-game guide", "dev": "DEV & backups OK", "play": "PASS bilingual play", "themes": "PASS themes", "sky": "PASS fixed levels",
     "notes": "PASS Protected notes", "single_moves": "PASS Single moves",
     "showcase": "PASS Snapshots",

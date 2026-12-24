@@ -65,11 +65,9 @@ var undo: Button
 var redo: Button
 var player := AudioStreamPlayer.new()
 var elapsed := 0.0
-var lesson_step := 0
 var onboarding := false
 var note_strip
 var digit_keys := []
-var skip_guide: Button
 var last_touch := 0
 var last_cell := -1
 var sound_win := AudioStreamPlayer.new()
@@ -148,7 +146,6 @@ func reload_profile(profile: Dictionary) -> void:
 	proof = []
 	proof_index = 0
 	onboarding = false
-	lesson_step = 0
 	elapsed = 0
 	coach.reviewing = false
 	choices = {}
@@ -195,8 +192,6 @@ func fit_panel(initial:=false) -> void:
 func _input(event: InputEvent) -> void:
 	if dev.active: dev.log_input(event)
 	if page=="hub" and hub and not dev.interacting(): hub.journal.gesture(event)
-	if event is InputEventMouseButton and event.pressed and page=="play" and model:
-		model.state.reading_done = true
 
 func set_audio() -> void:
 	for node in [player,sound_note,sound_win]:
@@ -763,10 +758,9 @@ func start(id: String, resets:=0) -> void:
 	model.state.played = growth.today
 	data.last = id
 	onboarding = not data.intro and not lab.active
-	lesson_step = model.state.get("teaching",0) if onboarding else 0
 	persist()
 	play()
-	if entering and not resuming:
+	if entering and not resuming and page=="play":
 		var target: Vector2 = board.position
 		var scale_from := home_board.size.x/648
 		board.position = home_board.position
@@ -780,12 +774,14 @@ func start(id: String, resets:=0) -> void:
 			item.modulate.a = 0
 			transition.tween_property(item,"modulate:a",opacity,0.16).set_delay(0.10)
 
-func mascot(x: int,y: int,w: int,ht: int) -> void:
+func mascot(x: int,y: int,w: int,ht: int) -> TextureRect:
 	var file: String = {"cafe":"reader.svg","orbit":"stargazer.webp","handheld":"pocket.svg"}.get(colors.id,"")
 	if colors.id in Kit.JOURNEYS: file = "journeys/"+colors.id+".svg"
 	if file:
 		var art := picture("art/"+file,x,y,w,ht)
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		return art
+	return null
 
 func surprise() -> void:
 	if data.sound: sound_note.play()
@@ -822,33 +818,17 @@ func bookmark() -> void:
 	persist()
 	hub.bookmark(key,play)
 
-func finish_intro(redraw:=true) -> void:
+func finish_intro() -> void:
+	if page!="teaching": return
 	data.intro = true
 	onboarding = false
-	lesson_step = 0
-	model.state.erase("teaching")
-	if is_instance_valid(skip_guide): skip_guide.visible = false
-	board.region_visible = false
-	message.size.x = 664
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if redraw:
+	if teaching.from_home:
 		persist()
-		play()
-
-func teaching_text() -> String:
-	if lesson_step==0:
-		return L.say("每行每列各填一次 1 到 %d。点一个空格看看。","Use 1 to %d once per row and column. Tap a blank cell.") % model.n
-	var cage: Array = model.group[model.selected]
-	if model.fixed(model.selected): return L.say("这是固定数。请点一个空格。","Given number. Tap a blank cell.")
-	var clue: String = cage[0]
-	var total := clue.left(-1)
-	var rule: String = {
-		"+":L.say("这 %d 格相加得 %s","These %d cells add up to %s") % [cage[1].size(),total],
-		"×":L.say("这 %d 格相乘得 %s","These %d cells multiply to %s") % [cage[1].size(),total],
-		"−":L.say("两数大减小得 %s","The difference is %s") % total,
-		"÷":L.say("两数大除以小得 %s","Larger ÷ smaller = %s") % total
-	}.get(clue.right(1),"")
-	return clue+"  "+rule+L.say("。点上方数字键试填。",". Try a number above.")
+		home()
+		return
+	model.state.erase("teaching")
+	persist()
+	play()
 
 func region_text() -> String:
 	var cage: Array = model.group[model.selected]
@@ -955,6 +935,9 @@ func game_header(where: String) -> int:
 	return SceneArt.deck_top(panel.size.y)+6-hint_inset-compact
 
 func play() -> void:
+	if onboarding and not lab.active:
+		teaching.open(false,model.state.get("teaching",0))
+		return
 	if data.mode == 0: growth.assist(model.state,"即时纠错")
 	var base := game_header("play")
 	var u := (panel.size.y-base)/317.0
@@ -1009,17 +992,10 @@ func play() -> void:
 	note_strip.size = Vector2(width*model.n,digit_keys[0].size.y)
 	panel.add_child(note_strip)
 	var footer := base+int(234*u)
-	var show_teaching: bool = onboarding and not lab.active
-	var room := panel_height()-footer-5
-	message = label("",footer,room,23 if show_teaching else 24,28,493 if show_teaching else 664)
-	if show_teaching:
-		skip_guide = flat(L.say("跳过引导","Skip guide"),530,footer,170,room,finish_intro,"",24)
-		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	message = label("",footer,panel_height()-footer-5,24,28,664)
 	message.add_theme_color_override("font_color",colors.soft)
 	if lab.active: lab.controls(base)
 	refresh()
-	if onboarding and not lab.active and not dev.active:
-		teaching.open()
 
 func bottom_card(base: int,title: String,glyph: String,back: Callable) -> int:
 	var y := base-4
@@ -1174,10 +1150,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			grace_cell = -1
 			var delta: int = {KEY_UP:-model.n,KEY_DOWN:model.n,KEY_LEFT:-1,KEY_RIGHT:1}[code]
 			model.select_cell(posmod(model.selected+delta,model.n*model.n))
-			model.state.reading_done = true
-			if onboarding and not model.fixed(model.selected):
-				lesson_step = 1
-				model.state.teaching = 1
 			refresh()
 
 func refresh(msg: String="") -> void:
@@ -1194,9 +1166,6 @@ func refresh(msg: String="") -> void:
 	note_strip.visible = model.pencil
 	note_strip.reset()
 	paint_digits()
-	if onboarding and not lab.active:
-		board.region_visible = lesson_step>0
-		if not msg: msg = teaching_text()
 	var prompt := finish_prompt()
 	if not msg: msg = prompt
 	message.text = msg
@@ -1231,10 +1200,6 @@ func update_clock() -> void:
 func pick(i: int) -> void:
 	grace_cell = -1
 	model.select_cell(i)
-	model.state.reading_done = true
-	if onboarding and not model.fixed(i):
-		lesson_step = 1
-		model.state.teaching = 1
 	if board.did_slide: last_cell = -1
 	var now := Time.get_ticks_msec()
 	if last_cell==i and now-last_touch<300 and not model.fixed(i) and model.state["values"][i]==0:
@@ -1254,7 +1219,6 @@ func toggle_pen() -> void:
 
 func commit_notes(bits: int) -> void:
 	grace_cell = -1
-	model.state.reading_done = true
 	if lab.active: proof = []
 	model.state.pencil_used = true
 	growth.event("note",model.state)
@@ -1265,7 +1229,6 @@ func commit_notes(bits: int) -> void:
 
 func input_digit(d: int) -> void:
 	if page!="play": return
-	model.state.reading_done = true
 	if lab.active: proof = []
 	if model.fixed(model.selected):
 		refresh(L.t("固定数字不可修改"))
@@ -1294,7 +1257,6 @@ func input_digit(d: int) -> void:
 	if grace and model.state.errors>before:
 		grace_cell = model.selected
 		grace_until = now+data.grace_ms
-	if onboarding and d and not model.pencil and not lab.active: finish_intro(false)
 	if d and growth.p.effects and not model.pencil and not data.focus:
 		board.pulse(model.selected)
 	if data.sound:
@@ -1501,7 +1463,6 @@ func mark_combo(i: int,text: String) -> void:
 
 func hint() -> void:
 	grace_cell = -1
-	model.state.reading_done = true
 	coach.begin()
 
 func show_hint(stage: int,index:=0) -> void:
@@ -1567,7 +1528,7 @@ func _process(delta: float) -> void:
 	if note_down_at>=0 and page=="play" and Time.get_ticks_msec()-note_down_at>=480:
 		note_menu()
 	if page in ["play","combinations","hint","notes","snapshots","snapshot_detail","snapshot_confirm"] and not coach.reviewing:
-		if dev.interacting() or (onboarding and not model.state.get("reading_done",false)): return
+		if dev.interacting(): return
 		var previous := int(model.state.time)
 		model.state.time += delta
 		growth.p.seconds += delta
@@ -1690,7 +1651,7 @@ func _notification(what: int) -> void:
 		if page=="finishing": complete_singles()
 		music.suspend(true)
 		for channel in [player,sound_note,sound_win]: channel.stop()
-		if page in ["snapshots","snapshot_detail","snapshot_confirm"]: persist()
+		if page in ["snapshots","snapshot_detail","snapshot_confirm","teaching"]: persist()
 		if page in ["play","combinations","hint","notes"]:
 			persist()
 			_pause_if_playing.call_deferred()
@@ -1707,6 +1668,7 @@ func _notification(what: int) -> void:
 			"preview_end": victory.close_preview()
 			"result_info": back_from_result()
 			"play": leave()
+			"teaching": teaching.close()
 			"reset": pause_game()
 			"clear_notes": note_menu()
 			"snapshots","snapshot_detail","snapshot_confirm": snapshots.back()

@@ -68,7 +68,7 @@ func _draw() -> void:
 func story(bounds: Rect2) -> void:
 	draw_rect(bounds,c.bg)
 	if artwork and c.id not in Kit.JOURNEYS:
-		if c.id=="handheld" and page in ["play","win","preview_end"]:
+		if c.id=="handheld" and page in ["play","win","preview_end","teaching"]:
 			# Keep the decorative shell seam out of the clock, operation rows and result title.
 			var dim := artwork.get_size()
 			draw_texture_rect_region(artwork,bounds,Rect2(0,dim.y*0.1,dim.x,dim.y*0.76),Color("454053") if c.night else Color.WHITE)
@@ -91,6 +91,7 @@ func story(bounds: Rect2) -> void:
 		for i in 12:
 			var x := 6 if i%2==0 else 666
 			draw_texture_rect(paw,Rect2(x,60+i*128,45,45),false,Color("ce8938",0.1))
+	if page=="teaching": return
 	if page in ["play","combinations","hint","notes"]:
 		var y := board_top(height)
 		if c.id=="cafe" and page=="notes":

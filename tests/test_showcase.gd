@@ -198,6 +198,12 @@ func run() -> void:
 	dev.run("scenic/view")
 	var scene = ui.panel.get_node("ScenicViewer")
 	var pristine = var_to_bytes(ui.data.games)
+	assert(not scene.art.full and scene.art.river_album)
+	var boat = scene.art.get_child(0)
+	assert(boat.is_processing() and scene.friend.is_processing())
+	var start_pos = boat.position_on_river()
+	await create_timer(0.11).timeout
+	assert(boat.position_on_river()!=start_pos and scene.friend.elapsed>0)
 	await snap("dec24-river")
 	touch(0,Vector2(530,500),true)
 	motion(0,Vector2(240,500))
@@ -216,12 +222,23 @@ func run() -> void:
 	scene.hud = false
 	scene.step(-1)
 	assert(not scene.chrome.visible)
+	assert(scene.art.get_child(0).is_processing() and scene.friend.is_processing())
 	scene.hud = true
 	scene.step(1)
 	scene.toggle_light()
 	scene.step(1)
 	scene.rotate_view()
+	assert(scene.art.get_child(0).is_processing() and scene.friend.is_processing())
+	scene.begin(scene.art.position+Vector2(310,359)*scene.art.scale)
+	scene.end(scene.art.position+Vector2(310,359)*scene.art.scale)
+	assert(scene.friend.since==0)
+	scene.hud = true
+	scene.chrome.visible = true
 	await snap("dec24-horizontal")
+	ui.growth.p.effects = false
+	scene.toggle_light()
+	assert(not scene.art.get_child(0).is_processing() and not scene.friend.is_processing())
+	ui.growth.p.effects = true
 	scene.close()
 	assert(ui.page=="hub" and not ui.data.wallpaper and var_to_bytes(ui.data.games)==pristine)
 	dev.run("scenic/locked")

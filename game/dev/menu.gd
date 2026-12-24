@@ -69,13 +69,20 @@ func _init(host) -> void:
 
 func valid_id(id: String) -> bool:
 	if CASES.has(id): return true
+	if id.begins_with("tutorial/"): return id in tutorial_ids()
 	if id.get_slice("/",0)=="solid" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS
 	if id.get_slice("/",0)=="arrival" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS.slice(1)
 	for count in COUNTS:
 		if id in ["stats/"+str(count),"history/"+str(count)]: return true
 	return false
 
+func tutorial_ids() -> Array:
+	var ids := []
+	for i in h.teaching.TOTAL: ids.append("tutorial/"+str(i+1))
+	return ids
+
 func title(id: String) -> String:
+	if id.begins_with("tutorial/"): return L.say("教学 ","Step ")+id.get_slice("/",1)
 	if id.get_slice("/",0) in ["solid","arrival"] and id.get_slice("/",1) in h.Kit.IDS: return h.Kit.title(id.get_slice("/",1))
 	if CASES.has(id): return CASES[id][int(L.english)]
 	if id.begins_with("stats/"): return L.say("统计 ","Stats ")+id.get_slice("/",1)
@@ -215,6 +222,8 @@ func quick() -> void:
 func pages() -> void:
 	label(L.say("首局与教学","Onboarding"))
 	cases(["first","skipped","interrupted","legacy"])
+	cases(tutorial_ids().slice(0,3))
+	cases(tutorial_ids().slice(3))
 	label(L.say("直达页面","Jump to page"))
 	cases(["home","guide","settings","gallery"])
 	cases(["play","pause","reset","badges"])

@@ -480,16 +480,18 @@ func run(id: String) -> void:
 			if h.data.music_volume<=0: h.data.music_volume = 0.40
 			h.settings()
 			h.preferences.preview_song("whisper")
-		"first","skipped","interrupted":
-			fresh("",kind=="skipped")
-			h.dev.show_bounds = true
+		"first","skipped","interrupted","tutorial":
+			fresh("",kind=="skipped",true)
 			if kind=="first":
+				h.dev.show_bounds = true
 				h.landing("",STARTER)
 			else:
 				h.start(STARTER)
 				if kind=="interrupted":
-					h.pick(h.model.selected)
+					h.teaching.show_step(1)
 					h.pause_game()
+				elif kind=="tutorial":
+					h.teaching.show_step(int(arg)-1)
 		"compare","dense":
 			fresh()
 			launch_board(SAMPLE if id=="compare" else DENSE,id)

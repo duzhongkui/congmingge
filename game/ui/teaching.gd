@@ -1,131 +1,177 @@
 extends RefCounted
 
-## A read-only, step-by-step rules lesson. It never uses the active round or
-## writes a move to the player's history.
 const RoundModel = preload("res://round.gd")
-const Rules = preload("res://reasoner.gd")
 const L = preload("res://locale.gd")
-
+# Keep the example independent of puzzle order, saves and the player's pencil marks.
+const EXAMPLE := [
+	[1,4,2,3, 2,3,1,4, 3,2,4,1, 4,1,3,2],
+	[["5+",[0,1]],["2",[2]],["3",[3]],["2",[4]],["4+",[5,6]],["4÷",[7,11]],
+	["6×",[8,9]],["7+",[10,14]],["4",[12]],["1",[13]],["2",[15]]]
+]
+const TOTAL := 6
 var h
 var demo
 var board
 var step := 0
-var total := 7
-var base_values: Array = []
-var target := -1
-var cage_cells: Array = []
+var from_home := false
+var bars := []
+var count: Label
+var heading: Label
+var body: Label
+var example: Label
+var skip: Button
+var prev: Button
+var advance: Button
+var mascot: TextureRect
+var motion: Tween
 
 func _init(host) -> void:
 	h = host
 
-func open() -> void:
-	step = 0
-	demo = RoundModel.new(h.library.get_puzzle("4-0",0))
-	base_values = demo.state["values"].duplicate()
-	target = _find_target()
-	cage_cells = demo.group[target][1].duplicate() if target>=0 else []
-	_apply_demo()
-	render()
-
-func _find_target() -> int:
-	for i in demo.n*demo.n:
-		if demo.fixed(i): continue
-		var cage: Array = demo.group[i][1]
-		if cage.size()>1: return i
-	for i in demo.n*demo.n:
-		if not demo.fixed(i): return i
-	return 0
-
-func _apply_demo() -> void:
-	demo.state["values"] = base_values.duplicate()
-	demo.state.notes.fill(0)
-	demo.state.automatic.fill(0)
-	demo.state.excluded.clear()
-	demo.state.strikes.clear()
-	demo.state.premises.clear()
-	demo.state.edited_notes.clear()
-	demo.state.omitted.clear()
-	demo.selected = target
-	demo.rebuild_filter()
-	demo.auto_notes()
-
-func _line_cells() -> Array:
-	var cells := []
-	if target<0: return cells
-	for i in demo.n*demo.n:
-		if i==target: continue
-		if i/demo.n==target/demo.n or i%demo.n==target%demo.n:
-			if demo.state["values"][i]: cells.append(i)
-	return cells
-
-func _focus() -> Dictionary:
-	if target<0: return {}
-	match step:
-		1: return {"source_cells":cage_cells,"target":target}
-		2: return {"source_cells":_line_cells(),"target":target}
-		3:
-			var options: Array = []
-			var bits: int = demo.visible_notes(target,h.data.link_notes)
-			for d in range(1,demo.n+1):
-				if bits & (2<<d): options.append(d)
-			var wrong := options.filter(func(d): return d!=demo.answer[target])
-			return {"source_cells":_line_cells(),"target":target,"focus_digits":{target:options},"eliminate":wrong}
-		4: return {"source_cells":cage_cells,"target":target,"focus_digits":{target:[demo.answer[target]]}}
-		5: return {"source_cells":cage_cells,"target":target,"confirmed":[target],"ghost":{target:demo.answer[target]}}
-	return {}
-
-func _text() -> String:
-	var at := Rules.coordinate(demo.n,target) if target>=0 else ""
-	match step:
-		0: return L.say("先认识聪明格。每行、每列都要各使用一次 1 到 4，粗框内还要满足左上角的运算目标。","First, learn the grid. Each row and column uses 1 to 4 once, and every cage must meet its operation clue.")
-		1: return L.say("先观察 %s 所在的区域。区域左上角的数字和运算符，规定这里的数字组合。","Look at the cage containing %s. Its corner clue defines the number combination for these cells.") % at
-		2: return L.say("再观察 %s 的行和列。已经出现的数字不能重复，因此候选数会继续减少。","Now check the row and column through %s. Existing digits cannot repeat, so the candidates shrink.") % at
-		3: return L.say("把不符合行列或区域条件的候选数划掉，留下的数字才有机会成为答案。","Cross out candidates that break the row, column or cage rule. The remaining candidates can still be answers.")
-		4: return L.say("对照区域组合和相邻格，继续排除不可能的组合。这个格子的答案会逐渐清晰。","Compare the cage combinations with nearby cells. Impossible combinations fall away and the answer becomes clear.")
-		5: return L.say("当一个数字只剩一个位置时，就可以确定这一格。填入后，同行、同列和同区域会继续更新。","When a digit has one possible place, the cell is determined. Filling it updates its row, column and cage.")
-		6: return L.say("自动笔记、区域组合、提示和撤销都是辅助功能。正式游戏中可以按自己的节奏使用。","Auto notes, combinations, hints and undo are optional helpers. Use them at your own pace in a real game.")
-	return L.say("规则教学完成。现在可以开始第一局正式挑战。","The rules lesson is complete. You are ready for your first real puzzle.")
-
-func render() -> void:
+func open(home:=false,index:=0) -> void:
+	from_home = home
 	h.screen("teaching")
-	h.label(L.say("玩法教学","How to play"),55,72,34,110,500)
-	h.label(L.say("只需观察步骤，点击下一步继续","Watch the steps and tap Next to continue"),122,39,21,110,500).add_theme_color_override("font_color",h.colors.soft)
-	h.sheet(30,178,660,660,24,8,h.colors.card)
+	demo = RoundModel.new(EXAMPLE)
+	var extra: int = h.panel_height()-1280
+	var top := 18+roundi(extra*0.36)
+	mascot = h.mascot(38,top,112,82)
+	mascot.pivot_offset = mascot.size/2
+	h.label(L.say("玩法教学","How to play"),top,82,40,173,374)
+	skip = h.flat(L.say("跳过教学","Skip"),538,top,166,82,close,"",25)
+	bars.clear()
+	for i in TOTAL:
+		bars.append(h.sheet(40+i*108,top+99,100,9,5,0,Color.WHITE))
+
+	var y := top+136
+	var skin: Dictionary = h.Kit.board_colors(h.colors)
+	h.sheet(24,y,672,672,26,9,skin.card)
 	board = h.Board.new()
 	board.model = demo
 	board.prefs = h.data
-	board.skin = h.Kit.board_colors(h.colors)
+	board.skin = skin
 	board.typeface = h.growth.p.font
-	board.mode = 2
 	board.coordinates = true
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board.position = Vector2(36,184)
+	board.position = Vector2(80,y+56)
 	board.size = Vector2.ONE*648
-	board.focus_step = _focus()
-	board.show_removals = step==3
+	board.scale = Vector2.ONE*596/648
 	h.panel.add_child(board)
-	var bottom: int = h.panel_height()-238
-	h.sheet(30,bottom-20,660,226,25,8,h.colors.card)
-	h.label("%d / %d" % [step+1,total],bottom-4,36,22,55,90).add_theme_color_override("font_color",h.colors.key)
-	h.label(_text(),bottom+35,76,22,55,610).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var prev: Button = h.btn(L.say("上一步","Back"),42,bottom+128,190,previous,70,false,24)
+
+	y += 694
+	var height := 257+roundi(extra*0.16)
+	h.sheet(24,y,672,height,26,9)
+	h.sheet(52,y+24,106,48,24,0,h.colors.key)
+	count = h.label("",y+24,48,24,52,106)
+	count.add_theme_color_override("font_color",h.colors.onkey)
+	heading = h.label("",y+15,66,31,178,490)
+	heading.add_theme_font_override("font",h.font_bold)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	body = h.label("",y+80,height-162,27,56,608)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	h.sheet(52,y+height-75,616,56,17,0,h.colors.card.lerp(h.colors.key,0.09))
+	example = h.label("",y+height-75,56,26,60,600)
+	example.add_theme_color_override("font_color",h.colors.key)
+	y += height+26+roundi(extra*0.10)
+	prev = h.btn(L.say("上一步","Back"),24,y,232,previous,94,false,29)
+	advance = h.btn("",272,y,424,next,94,true,31)
+	show_step(index)
+
+func show_step(index: int) -> void:
+	if h.page!="teaching": return
+	step = clampi(index,0,TOTAL-1)
+	if not from_home and not h.data.intro: h.model.state.teaching = step
+	var last := step==TOTAL-1
+	skip.visible = not last
 	prev.disabled = step==0
-	h.btn(L.say("跳过教学","Skip"),254,bottom+128,190,h.finish_intro,70,false,24)
-	h.btn(L.say("下一步","Next"),466,bottom+128,212,next,70,true,24)
+	prev.modulate.a = 0.5 if prev.disabled else 1.0
+	advance.text = L.say("下一步","Next")
+	if last:
+		advance.text = L.say("返回首页","Back to home") if from_home else L.say("开始游戏","Start game")
+	count.text = "%d / %d" % [step+1,TOTAL]
+	for i in TOTAL:
+		bars[i].modulate = h.colors.key if i<=step else h.colors.edge
+	if motion: motion.kill()
+	mascot.rotation = 0
+	board.finish_marks()
+	board.landing = 0
+	demo.state["values"][0] = 1 if step>=4 else 0
+	demo.state["values"][1] = 4 if step>=4 else 0
+	var moving: bool = h.growth.p.effects and h.data.effects_strength>0
+	match step:
+		0:
+			explain(L.say("认识棋盘","Meet the grid"),
+				L.say("这是一个 4 × 4 棋盘。大数字已经固定，接下来看看怎样推算空格里的数。","On this 4 × 4 board, the large digits are fixed. Let’s see how to work out the missing ones."),
+				L.say("每格填一个数，选 1、2、3 或 4","Use 1, 2, 3 or 4 in each cell"))
+			board.focus_step = {}
+		1:
+			explain(L.say("每行、每列不重复","No repeats"),
+				L.say("看左上角的 A1。第一行和 A 列都已经有 2，如果再填 2，就会重复。","Row 1 and column A both have a 2. Putting 2 in A1 would break both rules."),
+				L.say("同一行或同一列，每个数字只能用一次","Each digit appears once per row and column"))
+			board.focus_step = {"source_cells":[1,2,3,4,8,12],"target":0,"ghost":{0:2},"conflict":[0,2,4]}
+			if moving:
+				board.focus_step.source_cells = [1,2,3]
+				board.focus_step.conflict = [0,2]
+				motion = board.create_tween()
+				motion.tween_interval(0.54)
+				motion.tween_callback(func():
+					board.focus_step.source_cells.append_array([4,8,12])
+					board.focus_step.conflict.append(4)
+					board.queue_redraw())
+		2:
+			explain(L.say("粗线围出运算区","Follow the bold lines"),
+				L.say("看左上角的两格。5+ 表示这两个数相加等于 5。只看加法，有两种搭配。","The two highlighted cells form a cage. The 5+ clue means their digits add up to 5. Two pairs work."),
+				L.say("1 + 4 = 5     或     2 + 3 = 5","1 + 4 = 5     or     2 + 3 = 5"))
+			board.focus_step = {"source_cells":[0,1],"target":-1}
+		3:
+			explain(L.say("排除重复的数","Rule out repeats"),
+				L.say("小数字表示可能的填法。第一行已有 2 和 3，所以左边两格都能排除这两个数。","Small digits show possible choices. Row 1 already has 2 and 3, so both are crossed out in A1 and B1."),
+				L.say("只剩 1 和 4，它们刚好相加等于 5","Only 1 and 4 remain, and they add up to 5"))
+			board.focus_step = {"source_cells":[2,3],"target":-1,"cut":{0:[2,3],1:[2,3]},
+				"conflict":[],"additions":{},"focus_digits":{0:[1,4],1:[1,4]}}
+		4:
+			explain(L.say("确定位置","Place the pair"),
+				L.say("A 列最下面已经有 4，所以 A1 只能填 1。要让两格相加等于 5，B1 就要填 4。","Column A already has a 4 at the bottom, so A1 must be 1. That leaves 4 for B1 to make 5."),
+				"A1 = 1          B1 = 4          1 + 4 = 5")
+			board.focus_step = {"source_cells":[12],"target":-1,"confirmed":[0,1]}
+			if moving:
+				board.focus_step.confirmed = []
+				motion = board.create_tween()
+				for i in 2:
+					demo.state["values"][i] = 0
+					motion.tween_callback(place.bind(i))
+					motion.tween_method(land,0.22,0.0,0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		5:
+			explain(L.say("准备好啦！","Ready to play!"),
+				L.say("每行每列不重复，每个粗框都要算对。遇到难题时，可以用笔记记下可能的数，或点提示找思路。","Use each digit once per row and column. Match each cage clue. Try notes or a hint if you get stuck."),
+				L.say("填错了？点「撤销」就能退回上一步","Tap Undo to take back your last move"))
+			board.focus_step = {"source_cells":[],"target":-1,"confirmed":[0,1]}
+			if moving:
+				motion = mascot.create_tween().set_trans(Tween.TRANS_SINE)
+				for angle in [-0.13,0.11,-0.07,0.0]:
+					motion.tween_property(mascot,"rotation",angle,0.14)
+	board.show_hint_marks(moving and step in [1,3])
+	board.queue_redraw()
+
+func explain(title: String,text: String,detail: String) -> void:
+	heading.text = title
+	body.text = text
+	example.text = detail
+
+func place(i: int) -> void:
+	demo.state["values"][i] = demo.answer[i]
+	board.focus_step.confirmed.append(i)
+	board.waves_from = i
+
+func land(amount: float) -> void:
+	board.landing = amount
+	board.queue_redraw()
 
 func next() -> void:
-	if step+1>=total:
-		h.finish_intro()
-		return
-	step += 1
-	_apply_demo()
-	render()
+	if step==TOTAL-1: close()
+	else: show_step(step+1)
 
 func previous() -> void:
-	if step<=0: return
-	step -= 1
-	_apply_demo()
-	render()
+	if step>0: show_step(step-1)
 
 func close() -> void:
 	h.finish_intro()

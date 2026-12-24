@@ -330,16 +330,9 @@ func guide() -> void:
 		y += step
 	if not paused:
 		h.icon(h.btn("推理精选",405,142,252,h.practice,78,false,26),"bulb",28)
-	h.btn(L.say("重新显示引导","Show in-game guide"),35,y+17,383,restart_guide,90,true,27)
+	h.btn(L.say("观看玩法教学","Watch tutorial"),35,y+17,383,restart_guide,90,true,27)
 	h.btn("返回",438,y+17,246,back,90,false,27)
 
 func restart_guide() -> void:
-	h.data.intro = false
-	for state in h.data.games.values():
-		state.erase("teaching")
-	h.persist()
-	if paused:
-		h.onboarding = true
-		h.lesson_step = 0
-		h.play()
-	else: h.home()
+	h.onboarding = true
+	h.teaching.open(not paused)
