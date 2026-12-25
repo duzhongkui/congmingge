@@ -110,6 +110,7 @@ func run() -> void:
 		ui.preview = true
 		ui.data.sound = false
 		ui.data.music = false
+		ui.data.north_ambience = false
 		ui.data.lang = "en" if en else "zh"
 		root.add_child(ui)
 		assert(ui.page=="home" and not ui.data.intro)
@@ -221,5 +222,6 @@ func run() -> void:
 		print(problems.slice(0,30))
 		quit(1)
 		return
+	await create_timer(.3).timeout
 	print("PASS bilingual play")
 	quit()

@@ -50,6 +50,7 @@ func draw_home(sample, key: String, resume: bool, update: bool) -> void:
 		"orbit": orbit()
 		"cafe": cafe()
 		"handheld": handheld()
+		"north": preload("res://themes/prairie_home.gd").new(self).build()
 		"south": preload("res://themes/river_home.gd").new(self).build()
 		_: landscape()
 	if equipped: growth_plate(h.growth.by_id[worn])

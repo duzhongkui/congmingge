@@ -36,10 +36,12 @@ var proof_index := 0
 var coach = preload("res://hints/coach.gd").new(self)
 var lab = preload("res://hints/lab.gd").new(self)
 
+const North = preload("res://themes/prairie.gd")
 const DEFAULTS := {"games":{}, "wins":{}, "last":"", "dark":false, "clean":true,
 	"timer":true, "mode":1, "sound":true, "buzz":false, "days":{}, "completed":0,
 	"focus":false,"region":false,"combo_bubble":true,"note_scale":1.0,"line_scale":1.0,"peers":false,"appearance":0,
 	"ambience":true,"ambient_volume":0.4,"south_score":"auto",
+	"north_score":"auto","north_ambience":true,"north_volume":0.4,
 	"show_target":true,"music_volume":0.40,"sound_volume":0.75,"buzz_strength":0.6,"effects_strength":1.0,
 	"grace_ms":0,"favorites":{},"favorite_sources":{},"wallpaper":"","advance":false,"link_notes":true}
 var data := DEFAULTS.duplicate(true)
@@ -133,6 +135,7 @@ func reload_profile(profile: Dictionary) -> void:
 	data.merge(profile,true)
 	data.clean_cage = profile.get("clean_cage",data.clean)
 	data.erase("south_hum")
+	if not profile.has("north_ambience"): data.north_ambience = data.sound and profile.get("music",true) and data.ambience
 	if not profile.has("ambience"): data.ambience = data.sound and profile.get("music",true)
 	data.merge({"lang":"zh" if OS.get_locale_language()=="zh" else "en","music":true,
 		"intro":not data.games.is_empty() or data.completed>0 or data.has("growth")})
@@ -285,6 +288,8 @@ func screen(name_: String, sample_id: String="") -> void:
 	RenderingServer.set_default_clear_color(colors.bg)
 	backdrop = SceneArt.new(colors,"home" if page=="peek" else page)
 	backdrop.focus = data.focus and name_=="play"
+	if colors.id=="north" and backdrop.page!="home" and not backdrop.focus:
+		backdrop.artwork = load(North.gallery(self).texture)
 	if colors.id=="south" and backdrop.page!="home" and not backdrop.focus:
 		backdrop.artwork = load(preload("res://themes/jiangnan.gd").context(self).texture)
 	panel.add_child(backdrop)
@@ -525,10 +530,16 @@ func home(sample_id: String="") -> void:
 func view_scene(period: String,back: Callable,album:=false,dark: Variant=null) -> void:
 	screen("hub")
 	backdrop.hide()
+	if colors.id=="north" and dark==null: dark = North.context(self,period).night
 	var viewer := preload("res://themes/viewer.gd").new()
 	panel.add_child(viewer)
 	var night: bool = preload("res://themes/jiangnan.gd").context(self,period).night if colors.id=="south" else colors.dark
 	viewer.setup(self,period,back,album,night if dark==null else dark)
+
+func prairie_album(month: int,night: bool) -> void:
+	var view := SkyHome.new(self)
+	view.id = preview_key
+	preload("res://themes/prairie_home.gd").new(view).album(month,night)
 
 func river_album(month: int,night: bool) -> void:
 	var view := SkyHome.new(self)
@@ -556,7 +567,7 @@ func previous_preview() -> void:
 
 func switch_pref(k: String) -> void:
 	data[k] = not data[k]
-	var volume: String = {"sound":"sound_volume","music":"music_volume","ambience":"ambient_volume","buzz":"buzz_strength"}.get(k,"")
+	var volume: String = {"sound":"sound_volume","music":"music_volume","ambience":"ambient_volume","north_ambience":"north_volume","buzz":"buzz_strength"}.get(k,"")
 	if volume and data[k] and data[volume]<=0:
 		data[volume] = DEFAULTS[volume]
 		set_audio()

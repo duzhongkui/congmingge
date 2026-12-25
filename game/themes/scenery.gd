@@ -13,7 +13,7 @@ func _init(skin: Dictionary, where: String) -> void:
 	c = skin
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(720,1200)
-	if page!="home" and c.id!="south" and (c.id in ["orbit","handheld"] or c.id in Kit.JOURNEYS):
+	if page!="home" and c.id not in ["south","north"] and (c.id in ["orbit","handheld"] or c.id in Kit.JOURNEYS):
 		artwork = load("res://themes/art/"+Kit.BANNERS[c.id]+".webp")
 
 func _ready() -> void:

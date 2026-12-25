@@ -121,6 +121,10 @@ def describe(file: Path, path: str, data: bytes) -> Record:
         return generated(SHARED, "启动图标", "tools/icons.py|" + base, f"render / layer 输出 {file.name}")
     if folder == "game/music/" and ext == ".ogg":
         key, _, part = stem.partition("_")
+        if key == "north" and part in {"night","home","wind","water","fire"}:
+            kind = "背景音乐" if part in {"night","home"} else "环境音"
+            return generated(THEMES[key], kind, "tools/compose_prairie.py|tools/compose.py",
+                             f"独立合成 {part}，未使用录音或采样")
         if key == "south" and part == "whisper":
             return generated(THEMES[key], "背景音乐", "tools/compose_whisper.py|tools/compose_south.py|tools/compose.py",
                              f"枕水轻吟 · 原创乐谱与程序合成，未用录音或采样 · {part}")
@@ -164,6 +168,12 @@ def describe(file: Path, path: str, data: bytes) -> Record:
                 return editable(THEMES[stem], "主题角色", path, "SVG 角色图稿")
             if stem in {"south_seal", "barge", "skiff", "fish_lantern"}:
                 return editable(THEMES["south"], "江南印章与景物", path, "SVG 印章或景物图稿")
+        if file.name == "north_pony.webp":
+            return generated(THEMES["north"], "角色分层", "tools/pony.py|" + JOURNEYS + "north.svg",
+                             "从小马的 SVG 图稿分层渲染")
+        if file.name in {"north_mini.webp", "north_mini_night.webp"}:
+            return generated(THEMES["north"], "月景缩略图集", "tools/prairie.py",
+                             "thumbnails 拼接同版本 1 至 12 月的山河图")
         if file.name == "calligraphy.webp":
             return Record(THEMES["south"], "卷首字标", "tools/jiangnan.py",
                           "wordmark 使用 Ma Shan Zheng 2.003 完整字库，复核记录见清单说明",
@@ -176,13 +186,13 @@ def describe(file: Path, path: str, data: bytes) -> Record:
         if match:
             key, number, night = match.groups()
             kind = "年度场景" if number == "13" else "月度场景"
+            if key == "north":
+                return generated(THEMES[key], kind, "tools/prairie.py", f"paint({number}, {bool(night)}) 原创程序绘景")
             if key == "south":
                 return generated(THEMES[key], kind, "tools/jiangnan.py",
                                  f"paint({number}, {bool(night)}) 绘制昼夜版本")
             if not night:
                 detail = f"paint({key}, {number})"
-                if stem == "north13":
-                    detail += " 拼接第 4、6、10、1 月画面"
                 return generated(THEMES[key], kind, "tools/vistas.py", detail)
     if folder == "game/progression/souvenirs/" and ext in {".svg", ".gdshader"}:
         kind = "藏品着色器" if ext == ".gdshader" else "藏品插图"

@@ -185,7 +185,9 @@ func flourish(center: Vector2) -> void:
 
 func _draw() -> void:
 	var center := Vector2(360,239)
-	if palette.id=="south":
+	if palette.id=="north":
+		if not result.has("month"): prairie_finish()
+	elif palette.id=="south":
 		if not result.has("month"): scroll_painting(center)
 		silk_thread()
 	else:
@@ -207,7 +209,7 @@ func _draw() -> void:
 					var a := j*PI/2+time*1.8
 					var pt := at+Vector2.from_angle(a)*radius*1.11
 					draw_texture_rect(SPARKLE,Rect2(pt-Vector2(7,7),Vector2(14,14)),false,Color("ffba31"))
-		if palette.id=="south": gold_star(at,radius,flags[i] and phase>0,phase)
+		if palette.id in ["south","north"]: gold_star(at,radius,flags[i] and phase>0,phase)
 		else: star(at,radius,flags[i] and phase>0,phase)
 
 # A silk-mounted handscroll. Both edges reveal the painting in place, so
@@ -314,3 +316,28 @@ func gold_star(at: Vector2,radius: float,lit: bool,phase: float) -> void:
 	else:
 		draw_colored_polygon(edge,palette.card)
 		draw_polyline(edge,palette.soft,2,true)
+
+func prairie_finish() -> void:
+	var open := smoothstep(.73,1.31,time)
+	var half := 284*open
+	if half<1: return
+	var paper := Rect2(360-half,151,half*2,174)
+	box(paper.grow(10),Color("714329"),11)
+	draw_texture_rect_region(landscape,paper,Rect2(540-540*open,192,1080*open,331))
+	for y in [146,330]: draw_dashed_line(Vector2(360-half,y),Vector2(360+half,y),Color("ffd687"),1.6,8)
+	var move := smoothstep(.85,1.7,time)
+	var x := 527-322*move
+	if move>0:
+		var width := 86+100*move
+		var tint := Color("cdd6fe") if river_night else Color.WHITE
+		for j in 6:
+			var a := smoothstep(1.1+.07*j,1.32+.07*j,time)
+			draw_arc(Vector2(484-34*j,298+8*(j%2)),6,2.44,7.02,15,Color("ffde91",a),3,true)
+		draw_texture_rect(mascot,Rect2(x-width/2,320-width*.8-absf(sin(move*PI*4))*10,width,width*.8),false,Color(tint,move))
+	var stamp := smoothstep(1.85,2.28,time)
+	if stamp>0:
+		var p := Vector2(568,236-30*(1-stamp))
+		draw_circle(p,47*stamp,Color("16374f"))
+		draw_circle(p,43*stamp,Color("eab35e"),false,3,true)
+		draw_arc(p,24*stamp,2.46,6.96,38,Color("ffdd89"),10*stamp,true)
+		for j in 7: draw_circle(p+Vector2.from_angle(2.59+j*.69)*24*stamp,2*stamp,Color("91461c"))

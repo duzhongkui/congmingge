@@ -148,7 +148,8 @@ func emblem(parent: Control, kind: int, tier: int, x: int, y: int, side: int, cu
 func medal(a: Dictionary,x: int,y: int,side: int,lit:=true) -> Control:
 	if h.colors.id=="south":
 		return Keepsake.place(h,Keepsake.family(a),x,y,side,lit,a)
-	var icon = Medal.new(categories.find(a.category),int(a.rarity),false,str(a.symbol),lit)
+	var symbol := "mountain" if h.colors.id=="north" and a.id=="unique_1" else str(a.symbol)
+	var icon = Medal.new(categories.find(a.category),int(a.rarity),false,symbol,lit)
 	icon.position = Vector2(x,y)
 	icon.size = Vector2.ONE*side
 	h.panel.add_child(icon)
@@ -709,6 +710,10 @@ func month_art(month: String,x: int,y: int,w: int,height: int,skin: String="",ba
 	var strength: float = h.data.effects_strength if p.effects and not h.preview and (w>=430 or background) else 0.0
 	var style: String = skin if skin else h.colors.id
 	var context := South.context(h,month) if style=="south" else {}
+	if style=="north":
+		var north = preload("res://themes/prairie.gd")
+		context = north.context(h,month)
+		if w<=360 and context.scene<=12: context["thumbnail"] = north.thumbnail(context.scene,context.night)
 	if style=="south" and w<=360 and context.scene<=12:
 		context["thumbnail"] = South.thumbnail(context.scene,context.night)
 	var scene := MonthArt.new(month,style,count,p.calendar_awards.has(month),h.colors.dark,strength,context)

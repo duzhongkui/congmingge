@@ -43,12 +43,12 @@ func open(pause_route: bool,returning:=false) -> void:
 		L.say("外观","Appearance"),"语言"]
 	var keys := ["mode","clean","clean_cage","advance","timer","show_target","region","combo_bubble","link_notes","music","sound","buzz","appearance","lang"]
 	var split := keys.find("music")
-	if c.id=="south":
+	if c.id in ["south","north"]:
 		var ambient := keys.find("sound")+1
-		keys.insert(ambient,"ambience")
-		names.insert(ambient,L.say("水乡环境音","Lake sounds"))
+		keys.insert(ambient,ambient_key())
+		names.insert(ambient,ambient_title())
 		keys.insert(split+1,"songbook")
-		names.insert(split+1,L.say("江南曲目","River music"))
+		names.insert(split+1,music_title())
 	var appearances := [L.say("浅色","Light"),L.say("深色","Dark"),L.say("跟随系统","System")]
 	var values := {"mode":h.CHECKS[d.mode],"appearance":appearances[d.appearance],"lang":"简体中文" if L.english else "English"}
 	var y := 9
@@ -75,7 +75,7 @@ func open(pause_route: bool,returning:=false) -> void:
 				y += row
 				continue
 			var action: Callable = h.language.bind(paused) if k=="lang" else h.toggle.bind(k,paused)
-			if k in ["music","sound","ambience"]:
+			if k in ["music","sound","ambience","north_ambience"]:
 				audio_row(k,names[i],y,row,action)
 				y += row
 				continue
@@ -117,7 +117,7 @@ func open(pause_route: bool,returning:=false) -> void:
 	h.flat("继续游戏" if paused else "返回首页",370,y,314,76,h.play if paused else h.home,"play" if paused else "home")
 
 func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -> void:
-	var volume := "ambient_volume" if key=="ambience" else key+"_volume"
+	var volume := "north_volume" if key=="north_ambience" else ("ambient_volume" if key=="ambience" else key+"_volume")
 	var on: bool = h.data[key]
 	var color: Color = h.colors.key
 	h.label(title,y,row,26,68,168).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -151,7 +151,7 @@ func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -
 		display.call(value)
 		h.data[key] = value>0
 		if value>0: h.data[volume] = value/100.0
-		if key in ["music","ambience"]:
+		if key in ["music","ambience","north_ambience"]:
 			if h.page=="songbook" and key=="music" and not value:
 				h.music.restore()
 				songbook.call_deferred()
@@ -163,7 +163,21 @@ func audio_row(key: String, title: String, y: int, row: int, toggle: Callable) -
 	)
 	slider.drag_ended.connect(func(_changed): h.persist())
 
+func ambient_key() -> String:
+	return "north_ambience" if h.colors.id=="north" else "ambience"
+
+func ambient_title() -> String:
+	return L.say("山野环境音","Wild sounds") if h.colors.id=="north" else L.say("水乡环境音","Lake sounds")
+
+func music_title() -> String:
+	return L.say("塞北曲目","Prairie music") if h.colors.id=="north" else L.say("江南曲目","River music")
+
 func song_title(id: String) -> String:
+	if h.colors.id=="north":
+		match id:
+			"day": return L.say("草浪轻弦","Grass and strings")
+			"night": return L.say("星野笛息","Flute at dusk")
+			"home": return L.say("晚照归蹄","Homeward hooves")
 	match id:
 		"day": return L.say("日景原曲","Day theme")
 		"night": return L.say("夜景原曲","Night theme")
@@ -172,10 +186,11 @@ func song_title(id: String) -> String:
 
 func songbook() -> void:
 	h.screen("songbook")
-	h.heading(L.say("江南曲目","River music"),back)
+	h.heading(music_title(),back)
 	var c: Dictionary = h.colors
 	var height: int = h.panel_height()
-	var visit := Jiangnan.context(h)
+	var north: bool = c.id=="north"
+	var visit := preload("res://themes/prairie.gd").context(h) if north else Jiangnan.context(h)
 	var chosen: String = h.music.selection()
 	var sample: String = h.music.sample_score
 	var details := {
@@ -183,6 +198,12 @@ func songbook() -> void:
 		"day":L.say("晨光水巷 · 笛声与琵琶","Daylight · Dizi and pipa"),
 		"night":L.say("灯影入河 · 二胡与筝","Lanterns · Erhu and zheng"),
 		"whisper":L.say("琵琶、洞箫与女声轻吟","Pipa, xiao and soft vocals")}
+	if north:
+		details = {
+			"auto":L.say("随山河切换日景、夜景","Switch with the scenery"),
+			"day":L.say("远山牧野 · 弓弦与拨弦","Bowed and plucked strings"),
+			"night":L.say("月下清风 · 笛音与铃声","Flute and bells"),
+			"home":L.say("暮色渐暖 · 弓弦与笛音","Bowed strings and flute")}
 	h.sheet(36,103,648,205,26,7,c.card)
 	h.picture(visit.texture.trim_prefix("res://themes/"),53,120,272,170)
 	var status := L.say("正在试听","Preview") if sample else L.say("当前选择","Selected")
@@ -195,7 +216,7 @@ func songbook() -> void:
 	var y := 337
 	var step: int = (height-803)/4
 	h.sheet(36,y,648,step*4,26,7,c.card)
-	for id in h.music.SCORES:
+	for id in (h.music.PRAIRIE_SCORES if north else h.music.SCORES):
 		var is_chosen: bool = chosen==id
 		if id!="auto": h.sheet(65,y,590,1,0,0,c.edge)
 		var mid := y+step/2
@@ -215,23 +236,24 @@ func songbook() -> void:
 		y += step
 	y += 26
 	h.sheet(36,y,648,200,26,7,c.card)
-	for key in ["music","ambience"]:
-		if key=="ambience": h.sheet(65,y,590,1,0,0,c.edge)
-		audio_row(key,L.say("背景音乐","Music") if key=="music" else L.say("水乡环境音","Lake sounds"),y,100,toggle_song.bind(key))
+	for key in ["music",ambient_key()]:
+		if key!="music": h.sheet(65,y,590,1,0,0,c.edge)
+		audio_row(key,L.say("背景音乐","Music") if key=="music" else ambient_title(),y,100,toggle_song.bind(key))
 		y += 100
 	h.label(L.say("点曲名选用，试听不会改变当前选择。","Tap a title to select it. Preview keeps your choice."),y+5,72,23).add_theme_color_override("font_color",c.soft)
 	h.btn(L.say("完成","Done"),36,height-118,648,back,85,true,29)
 
 func pick_song(id: String) -> void:
 	if h.music.playing_sample and h.music.sample_score!=id: h.music.restore()
-	h.data.south_score = id
+	if h.colors.id=="north": h.data.north_score = id
+	else: h.data.south_score = id
 	if h.music.playing_sample: h.music.keep_preview()
 	h.persist()
 	songbook()
 
 func preview_song(id: String) -> void:
 	if h.music.sample_score==id: h.music.restore()
-	else: h.music.audition("south",false,id)
+	else: h.music.audition(h.colors.id,false,id)
 	songbook()
 
 func toggle_song(key: String) -> void:

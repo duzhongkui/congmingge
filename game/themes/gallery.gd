@@ -142,7 +142,10 @@ class Cover:
 				draw_texture_rect(preload("res://themes/art/pocket.svg"),Rect2(-120,-80,240,160),false)
 				draw_set_transform(Vector2.ZERO)
 			_:
-				if id in Kit.JOURNEYS and id!="south":
+				if id=="north" and get_child_count()==0:
+					mascot = load("res://themes/art/journeys/north.svg")
+					draw_texture_rect(mascot,Rect2(size.x*.57,size.y*.45,size.x*.25,size.x*.2),false)
+				if id in Kit.JOURNEYS and id not in ["south","north"]:
 					mascot = load("res://themes/art/journeys/"+id+".svg")
 					draw_texture_rect(mascot,Rect2(size.x-182,45,160,128),false)
 		if banner:
@@ -186,6 +189,15 @@ func card(k: String, parent: Control, at: Vector2, sc: ScrollContainer, chosen: 
 	art.size = Vector2(366,220) if chosen else Vector2(316,196)
 	art.position = Vector2(284,15) if chosen else Vector2.ZERO
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if k=="north":
+		var state := preload("res://themes/prairie.gd").gallery(h)
+		art.texture = load(state.texture)
+		art.clip_contents = true
+		art.size.y = art.size.x*5.0/8.0
+		art.position.y = (b.size.y-art.size.y)/2 if chosen else 0.0
+		var layer := preload("res://themes/prairie_scene.gd").new(state,0)
+		layer.size = art.size
+		art.add_child(layer)
 	if k=="south":
 		var state := South.gallery(h)
 		art.texture = load(state.texture)

@@ -4,7 +4,7 @@ const L = preload("res://locale.gd")
 const IDS := ["cafe","handheld","north","arcana","abyss","orbit","south"]
 const HOMES := {"cafe":0,"handheld":1,"north":2,"arcana":3,"abyss":4,"orbit":5,"south":6}
 const JOURNEYS := ["abyss","south","north","arcana"]
-const BANNERS := {"cafe":"catnap","orbit":"cosmos","handheld":"arcade_shell","abyss":"journeys/abyss6","south":"journeys/south2_night","north":"journeys/north10","arcana":"journeys/arcana4"}
+const BANNERS := {"cafe":"catnap","orbit":"cosmos","handheld":"arcade_shell","abyss":"journeys/abyss6","south":"journeys/south2_night","north":"journeys/north7","arcana":"journeys/arcana4"}
 const RETIRED := ["sky","night","forest","paper","ink","sakura","galaxy","gold","chalk","wood"]
 const META := {
 	"cafe":["猫咪午后","Catnap","陪小猫解一题吧","A puzzle while the cat naps","",0,29,392.0],
@@ -12,7 +12,7 @@ const META := {
 	"handheld":["口袋掌机","Pocket Arcade","按下红键，开一局","Press red to play","first",1,16,329.63],
 	"abyss":["深海奇旅","Reef Voyage","潜入珊瑚与水母的世界","Dive into a luminous reef","level",12,32,523.25],
 	"south":["烟雨江南","Misty Waters","烟波画桥，落子成诗","A quiet bridge among the blossoms","level",20,20,293.66],
-	"north":["塞北长歌","Prairie Song","长风吹过草原","Ride across the open grasslands","level",6,26,220.0],
+	"north":["塞北长歌","Prairie Song","踏过草原，望遍山河","Across the hills and grasslands","level",6,26,220.0],
 	"arcana":["魔法学院","Magic Academy","翻开星光下的魔法书","Open a spellbook by moonlight","level",9,19,493.88]
 }
 # Background, panel, text, primary, player digits, selection, peers, cage, error, ornament.
@@ -22,7 +22,7 @@ const PALETTES := {
 	"handheld":"ffcf61 fff8de 213440 253b48 106049 b1cf93 e2edba 355040 a72d27 b83623",
 	"abyss":"d9f7fa f8ffff 123b57 04647b 086084 9eecea c3f0ee 366d81 b52939 e7783f",
 	"south":"fbf4e7 fffdf5 203f38 265e52 176552 ffd4b4 e1f0df 526f64 b93631 c64436",
-	"north":"edf4e5 fff9eb 303e32 315c46 266750 ffd579 e2efd3 586c59 b43529 ab5526",
+	"north":"f6f0e2 fffaf0 20394a 1c516e 1d6484 ffd579 e0eced 576c78 b43529 a84825",
 	"arcana":"211637 342448 fff3d8 ffdb89 e0c5ff 5f4b82 493766 af96d0 ff9b96 fbbb68"
 }
 const DARK := ["orbit","arcana"]
@@ -42,7 +42,7 @@ const BOARD := {
 	"handheld":"e0edc5 20372c 03534a 394f3c 515f50 627b5d b5cba2 fde9a4 d2e4af a82b29",
 	"abyss":"f4ffff 19334b 005f8c 204959 436574 738b90 cde3e8 9be7ed d5f7f4 b22732",
 	"south":"fffef9 243835 006956 3c5049 586c65 687872 d8ded9 ffdfb3 eaf2ee b22e29",
-	"north":"fffbef 302d25 235c44 514132 646350 898573 dedace fcd580 edefd6 a52d26",
+	"north":"fffcf4 282e38 155b80 384353 526070 777e82 dedbd1 fcd580 e5eff0 a52d26",
 	"arcana":"fff5dd 332140 693482 4a334a 64536b 897987 e0d3c0 ffd275 f6e6d5 a21927"
 }
 var growth

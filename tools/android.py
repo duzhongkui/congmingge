@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
         (grids/(group+".bin")).write_bytes(gzip.compress(raw,mtime=0))
     run("--import")
     # Run the same checks on the staged, renamed scripts and packed grids.
-    for name in ("play", "teaching", "region_bubble", "notes", "single_moves", "lessons", "hint_text", "hint_board", "showcase", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
+    for name in ("prairie", "play", "teaching", "region_bubble", "notes", "single_moves", "lessons", "hint_text", "hint_board", "showcase", "collectibles", "dev", "credits", *JIANGNAN_TESTS):
         test = (ROOT/f"tests/test_{name}.gd").read_text(encoding="utf8")
         script = stage/f"smoke_{name}.gd"
         script.write_text(tokens.sub(lambda m:names.get(m[0],m[0]),test),encoding="utf8")
@@ -152,6 +152,17 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
                 required_import(archive, f"music/{theme}_{stem}.ogg")
         required_import(archive, "themes/fonts/punctuation.ttf")
         check_jiangnan(archive)
+        for name in ("prairie","prairie_scene","prairie_home"):
+            assert f"assets/themes/{name}.gdc" in files
+        for name in ("night","home","wind","water","fire"):
+            required_import(archive, f"music/north_{name}.ogg")
+        for name in ("pony","mini","mini_night"):
+            required_import(archive, f"themes/art/journeys/north_{name}.webp")
+        for number in range(1,14):
+            base = f"themes/art/journeys/north{number}"
+            day = required_import(archive,base+".webp")
+            night = required_import(archive,base+"_night.webp")
+            assert archive.getinfo("assets/"+day[0]).CRC != archive.getinfo("assets/"+night[0]).CRC
         check_notices(archive)
         assert "res/mipmap-anydpi-v26/icon.xml" in files
         for suffix in ("","_foreground","_background","_monochrome"):
@@ -172,4 +183,4 @@ with tempfile.TemporaryDirectory(dir=BUILD, prefix="export-") as folder:
     if idsig.is_file():
         idsig.replace(target.with_suffix(".apk.idsig"))
     print("APK", target)
-print("Verified compiled scripts, 8 license texts, Jiangnan artwork, theme audio, launcher icons and",len(bank),"compressed puzzle groups")
+print("Verified compiled scripts, 8 license texts, Jiangnan and Prairie artwork, theme audio, launcher icons and",len(bank),"compressed puzzle groups")

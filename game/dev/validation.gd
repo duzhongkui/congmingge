@@ -55,6 +55,8 @@ func valid(profile: Dictionary) -> bool:
 		if not number(profile.get(name),3.0): return false
 	if not profile.get("ambience",true) is bool or not number(profile.get("ambient_volume",0.4),1.0): return false
 	if profile.get("south_score","auto") not in h.music.SCORES: return false
+	if profile.get("north_score","auto") not in h.music.PRAIRIE_SCORES: return false
+	if not profile.get("north_ambience",true) is bool or not number(profile.get("north_volume",0.4),1.0): return false
 	if profile.last and not valid_key(profile.last): return false
 	for side in profile.by_size:
 		var key = profile.by_size[side]

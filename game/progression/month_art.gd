@@ -1,6 +1,7 @@
 extends Control
 ## A period is YYYY-MM for a monthly scene, or YYYY for the full-year prize.
 const L = preload("res://locale.gd")
+const North = preload("res://themes/prairie.gd")
 const South = preload("res://themes/jiangnan.gd")
 const Chop = preload("res://progression/jiangnan_seal.gd")
 const LAND := [
@@ -18,7 +19,6 @@ const ORBIT := [
 	["十二星冠","Stellar crown"]
 ]
 const JOURNEYS := {
-	"north":["踏雪 冰湖 石阵 山杏 新牧 湖畔 长风 归雁 秋岩 白桦 晚牧 冬原 四季长歌","Hoofprints/Ice lake/Granite/Apricot/Pasture/Lakeside/Wind/Geese/Stone forest/Birches/Dusk/Snowfield/Prairie cycle"],
 	"abyss":["冰海 蓝鲸 珊瑚 蓝洞 海萤 水母 浅滩 碧波 银鳞 鲸落 深蓝 眠海 海之心","Ice sea/Whale/Coral/Grotto/Lights/Jellies/Shoal/Reef/Silver/Whalefall/Blue/Slumber/Ocean heart"],
 	"arcana":["月石 魔药 古书 星窗 烛火 星盘 流光 秘卷 满月 坩埚 晶球 冬夜 星之书","Moonstone/Potions/Tomes/Window/Candle/Astrolabe/Gleam/Secrets/Full moon/Cauldron/Crystal/Winter/Star book"]
 }
@@ -43,6 +43,7 @@ var scroll := false
 var scroll_marks := true
 
 static func title(month: String, skin: String="") -> String:
+	if skin=="north": return North.title(13 if month.length()==4 else int(month.right(2)))
 	if skin=="south": return South.month_title(13 if month.length()==4 else int(month.right(2)))
 	if JOURNEYS.has(skin):
 		return JOURNEYS[skin][int(L.english)].get_slice("/" if L.english else " ",12 if month.length()==4 else int(month.right(2))-1)
@@ -63,6 +64,9 @@ func _init(month: String, skin: String, total: int, complete: bool, dark: bool, 
 		art = scene.thumbnail if scene.has("thumbnail") else load(scene.get("texture",South.path(index,night)))
 		title_text = scene.get("title",South.month_title(index))
 		stamps = 4 if full else mini(total/7,3)
+	elif style=="north":
+		night = scene.get("night",dark)
+		art = scene.thumbnail if scene.has("thumbnail") else load(North.sample(index,night).texture)
 	elif JOURNEYS.has(style):
 		art = load("res://themes/art/journeys/%s%d.webp" % [style,index])
 	else: art = load("res://themes/art/seasons/%s%02d.webp" % [group,index])
@@ -91,6 +95,15 @@ func _draw() -> void:
 	var dims := art.get_size()
 	var visible := size*minf(dims.x/size.x,dims.y/size.y)
 	var src := Rect2((dims-visible)*0.5,visible)
+	if style=="north":
+		draw_texture_rect_region(art,Rect2(Vector2.ZERO,size),src)
+		if full and size.x>=430 and not backdrop:
+			for i in 14:
+				var pt := size*Vector2(fposmod(i*.57+.018*sin(i+clock),1),.16+.6*fposmod(i*.41,1))
+				draw_circle(pt,1.65,Color("ffe1a7",.41+.37*cos(i+clock*2)))
+		if not full and not river_album:
+			draw_rect(Rect2(Vector2.ZERO,size),Color("102236",.48*(1-light)))
+		return
 	var tint: Color = [Color.WHITE,Color("ffdeb9"),Color("bbeaff")][variant/2]
 	if index==13:
 		var hue := Color.from_hsv(vintage,0.20,1.0)

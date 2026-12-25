@@ -4,6 +4,8 @@ const L = preload("res://locale.gd")
 const Art = preload("res://progression/month_art.gd")
 const Book = preload("res://progression/jiangnan_book.gd")
 const Chop = preload("res://progression/jiangnan_seal.gd")
+const North = preload("res://themes/prairie.gd")
+const Trail = preload("res://themes/prairie_home.gd").Trail
 const South = preload("res://themes/jiangnan.gd")
 
 var h
@@ -58,10 +60,18 @@ func choose(year: int) -> void:
 	for i in 12:
 		var month := "%04d-%02d" % [year,i+1]
 		var future: bool = month>g.today.left(7)
-		if future and h.colors.id!="south": break
+		if future and h.colors.id not in ["south","north"]: break
 		var x := 45+i%3*214
 		var y := 284+i/3*185
 		var title := L.say("%d 月","%d") % (i+1)
+		if h.colors.id=="north":
+			h.hub.month_art(month,x,y,198,112).backdrop = true
+			var status := L.say("未开放","Later") if future else "%d / %d" % [p.months.get(month,0),g.month_size(month)]
+			h.sheet(x,y+112,198,48,3,0,h.colors.peer if month==selected.left(7) else h.colors.card)
+			h.label(title+"  ·  "+status,y+112,48,22,x,198)
+			if future: h.sheet(x,y,198,160,0,0,Color(h.colors.card,0.42))
+			else: h.flat("",x,y,198,160,open.bind(month)).accessibility_name = month
+			continue
 		if h.colors.id=="south":
 			h.hub.month_art(month,x,y,198,104).backdrop = true
 			Book.mount(h,Book.LABEL,x,y+102,198,54)
@@ -124,11 +134,13 @@ func go_to_reward(period: String) -> void:
 func goal(month: String) -> String:
 	var count: int = p.months.get(month,0)
 	var total: int = g.month_size(month)
+	if count>=total and h.colors.id=="north": return L.say("行程圆满 · 月徽章","Trail complete")
 	if count>=total: return L.say("钻石杯 · 月徽章","Diamond · Badge") if h.colors.id!="south" else L.say("全月集印 · 月徽章","Seals · Badge")
 	var target := mini(count/7+1,4)
 	var need: int = (total if target==4 else target*7)-count
 	if h.colors.id=="south":
 		return L.say("再 %d 天得「%s」印","%d more for %s seal") % [need,Chop.milestone_title(target)]
+	if h.colors.id=="north": return L.say("再 %d 天得「%s」","%d days to %s") % [need,North.souvenir(target)]
 	var trophy := L.t(h.hub.TROPHIES[target])
 	return L.say("再完成 %d 天得%s","%d more to %s") % [need,trophy]
 
@@ -145,7 +157,7 @@ func show_day(date: String) -> void:
 	var south: bool = h.colors.id=="south"
 	if south: Book.bind_page(h)
 	h.hub_back = prior_home if h.hub.from_home else h.hub.profile
-	var compact: bool = south and date.left(7)<g.today.left(7)
+	var compact: bool = (south or h.colors.id=="north") and date.left(7)<g.today.left(7)
 	var back = h.flat("",22,4,73 if compact else 137,80,h.hub_back)
 	back.accessibility_name = L.t("返回")
 	if not compact: h.label("返回",4,80,25,72,84)
@@ -154,7 +166,7 @@ func show_day(date: String) -> void:
 		back.draw_line(Vector2(12,40),Vector2(45,40),ink,3,true)
 		back.draw_polyline(PackedVector2Array([Vector2(26,26),Vector2(12,40),Vector2(26,54)]),ink,3,true)
 	)
-	h.label(L.say("江南游记","Jiangnan Journal") if south else "挑战日历",0,88,34 if south else 37,180,360)
+	h.label(L.say("江南游记","Jiangnan Journal") if south else (L.say("塞北行记","Prairie trail") if h.colors.id=="north" else "挑战日历"),0,88,34 if south else 37,180,360)
 	var month := date.left(7)
 	var first := month+"-01"
 	var total: int = g.month_size(month)
@@ -202,7 +214,7 @@ func show_day(date: String) -> void:
 	var count: int = p.months.get(month,0)
 	h.sheet(530,grid_top-114,150,52,26,0,h.colors.peer)
 	h.flat(L.say("我的背景","Backdrops"),524,grid_top-120,162,64,open_scenes,"",23).add_theme_color_override("font_color",h.colors.key)
-	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"" if south else "trophy",23 if south else 22)
+	info = h.flat(summary(month),29,grid_top-124,493,72,open_selected,"" if south or h.colors.id=="north" else "trophy",23 if south else 22)
 	h.sheet(33,grid_top-51,654,rows*depth+54,21,0,h.colors.card)
 	if south:
 		h.sheet(44,grid_top-50,632,49,3,0,h.colors.peer)
@@ -245,6 +257,13 @@ func summary(month: String) -> String:
 	return "%d / %d  ·  " % [count,g.month_size(month)]+goal(month)
 
 func date_stamp(pos: Vector2,side: int) -> void:
+	if h.colors.id=="north":
+		var mark := Trail.new()
+		mark.position = pos
+		mark.size = Vector2.ONE*side
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.panel.add_child(mark)
+		return
 	if h.colors.id=="handheld":
 		for i in 9:
 			if i in [2,3,5,7]: continue
@@ -373,9 +392,10 @@ func after_daily(id: String) -> void:
 	var done_text := summary(month)
 	if milestone:
 		done_text = L.say("第 %d 天  ·  获得%s！","Day %d  ·  %s earned!") % [count,L.t(h.hub.TROPHIES[milestone])]
+		if h.colors.id=="north": done_text = L.say("第 %d 天 · 获得「%s」","Day %d · %s earned") % [count,North.souvenir(milestone)]
 		if h.colors.id=="south": done_text = L.say("第 %d 天  ·  盖上「%s」印","Day %d  ·  %s seal earned") % [count,Chop.milestone_title(milestone)]
 	var south: bool = h.colors.id=="south"
-	var before := Art.new(month,h.colors.id,count-1,false,h.colors.dark,0.0,South.context(h,month) if south else {})
+	var before := Art.new(month,h.colors.id,count-1,false,h.colors.dark,0.0,South.context(h,month) if south else (North.context(h,month) if h.colors.id=="north" else {}))
 	before.position = art.position
 	before.size = art.size
 	h.panel.add_child(before)
@@ -444,9 +464,17 @@ func collection(month: String, back: Callable) -> void:
 		var target: int = [7,14,21,total][i]
 		var earned := count>=target
 		h.sheet(45,y,630,84,23,0,h.colors.peer if earned else h.colors.card)
-		if i==3: h.hub.seal(year,index,84,y+8,67)
+		if h.colors.id=="north":
+			var token := Trail.new()
+			token.item = i+1
+			token.earned = earned
+			token.size = Vector2(67,67)
+			token.position = Vector2(84,y+8)
+			token.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.panel.add_child(token)
+		elif i==3: h.hub.seal(year,index,84,y+8,67)
 		else: h.hub.emblem(h.panel,0,i+1 if earned else 0,86,y+11,62,true)
-		h.label(h.hub.TROPHIES[i+1] if i<3 else L.say("钻石杯\n月徽章与背景","Diamond\nBadge + scene"),y,84,26 if i<3 else 21,164,190)
+		h.label(North.souvenir(i+1) if h.colors.id=="north" else h.hub.TROPHIES[i+1] if i<3 else L.say("钻石杯\n月徽章与背景","Diamond\nBadge + scene"),y,84,26 if i<3 else 21,164,190)
 		h.sheet(365,y+37,140,10,5,0,h.colors.edge)
 		if count: h.sheet(365,y+37,140.0*mini(count,target)/target,10,5,0,h.colors.key)
 		h.label("%d / %d" % [mini(target,count),target],y,84,24,522,133)

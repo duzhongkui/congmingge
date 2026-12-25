@@ -137,7 +137,9 @@ func create(k: String,m,animated: bool) -> void:
 	var award_y := 786+int(extra*0.61)
 	var buttons_y := height-358
 	final_level = h.growth.level if not sample else (7 if r.before_xp+r.xp>=h.growth.required_xp(7) else 6)
-	prize = Prize.new(c,r,Jiangnan.context(h) if k=="south" else {})
+	var scene := Jiangnan.context(h) if k=="south" else {}
+	if k=="north": scene = preload("res://themes/prairie.gd").gallery(h)
+	prize = Prize.new(c,r,scene)
 	prize.position.y = off
 	prize.more = effect(15)
 	prize.comet = effect(70)

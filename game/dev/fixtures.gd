@@ -15,7 +15,7 @@ func fresh(day: String="",intro:=true,keep_skin:=false) -> void:
 	h.dev.date = day
 	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
 	# Keep comparison controls stable while resetting game and progression data.
-	for pref in ["music","sound","ambience","ambient_volume","music_volume","sound_volume","south_score","appearance","focus","region","combo_bubble","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
+	for pref in ["music","sound","ambience","ambient_volume","music_volume","sound_volume","south_score","north_score","north_volume","north_ambience","appearance","focus","region","combo_bubble","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
 		if h.data.has(pref): data[pref] = h.data[pref]
 	var skin: String = h.skins.id
 	h.reload_profile(data)

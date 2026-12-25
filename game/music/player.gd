@@ -1,10 +1,12 @@
 extends Node
 
+const North = preload("res://themes/prairie.gd")
 const Jiangnan = preload("res://themes/jiangnan.gd")
 const Collection = preload("res://themes/collection.gd")
 
 # Canal Lullaby is a finished stereo mix. Other tracks have two layers.
 # Environmental sound always keeps its own loop and volume.
+const PRAIRIE_SCORES := ["auto","day","night","home"]
 const SCORES := ["auto","day","night","whisper"]
 var h
 var layers: Array[AudioStreamPlayer] = []
@@ -56,6 +58,12 @@ func track_for(k: String) -> String:
 	return k if k in Collection.IDS else "cafe"
 
 func selection() -> String:
+	if h.skins.id=="north":
+		var choice: String = h.data.get("north_score","auto")
+		return choice if choice in PRAIRIE_SCORES else "auto"
+	return south_selection()
+
+func south_selection() -> String:
 	var song: String = h.data.get("south_score","auto")
 	return song if song in SCORES else "auto"
 
@@ -65,13 +73,22 @@ func change(k: String,pos:=0.0,seek:=false) -> void:
 	var shore := ""
 	if track=="south":
 		var visit := Jiangnan.gallery(h) if playing_sample and h.page=="peek" else Jiangnan.context(h)
-		match sample_score if sample_score else selection():
+		match sample_score if sample_score else south_selection():
 			"whisper": score = "south_whisper"
 			"night": score = "south_night"
 			"day": score = "south"
 			_: score = "south_night" if visit.night else "south"
 		if h.data.get("ambience",false):
 			shore = "south_rain" if visit.rain else "south_water"
+	if track=="north":
+		var state := North.gallery(h) if playing_sample and h.page=="peek" else North.context(h)
+		var choice := sample_score if sample_score else (selection() if h.skins.id=="north" else "auto")
+		if choice=="home": score = "north_home"
+		elif choice=="night" or (choice=="auto" and state.night): score = "north_night"
+		if h.data.north_ambience:
+			shore = "north_wind"
+			if state.scene in [3,4,6,8,11]: shore = "north_water"
+			elif state.scene==12: shore = "north_fire"
 	if shore and shore!=ambient_track:
 		var ambience := load_loop(shore)
 		if ambience:
@@ -80,7 +97,7 @@ func change(k: String,pos:=0.0,seek:=false) -> void:
 			ambient_track = shore
 	if (not h.data.music and not sample_score) or (score==arrangement and not seek): return
 	# Load all resources before starting any player to avoid drift on mobile.
-	var finished := score=="south_whisper"
+	var finished := score in ["south_whisper","north_home","north_night"]
 	var backing := load_loop(score if finished else score+"_chords")
 	var tune := null if finished else load_loop(score+"_melody")
 	if not backing or (not finished and not tune): return
@@ -141,10 +158,10 @@ func mix(channel: AudioStreamPlayer, gain: float) -> void:
 
 func _process(delta: float) -> void:
 	if not h or background or not h.skins: return
-	if track=="south" and h.page=="home" and not playing_sample:
+	if track in ["south","north"] and h.page=="home" and not playing_sample:
 		next_clock_check -= delta
 		if next_clock_check<=0:
-			change("south")
+			change(track)
 			next_clock_check = 30.0
 	dim = maxf(0,dim-delta)
 	var quiet := muted and not playing_sample
@@ -154,11 +171,14 @@ func _process(delta: float) -> void:
 	for channel in layers: mix(channel,level)
 	if not ambient_track: return
 	var water := 0.0
+	if not quiet and track=="north" and h.data.north_ambience:
+		water = h.data.north_volume
+		if dim>0: water *= 0.22
 	if not quiet and track=="south" and h.data.get("ambience",false):
 		water = h.data.get("ambient_volume",0.4)
 		if dim>0: water *= 0.22
 	ambient_level = move_toward(ambient_level,water,delta*1.1)
 	mix(lakeside,ambient_level)
-	if track!="south" and ambient_level==0:
+	if (track not in ["south","north"] or not ambient_track.begins_with(track+"_")) and ambient_level==0:
 		release_stream(lakeside)
 		ambient_track = ""

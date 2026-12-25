@@ -71,7 +71,8 @@ func setup(host,id: String,ret: Callable,river_album: bool,dark: bool) -> void:
 	load_scene()
 
 func close() -> void:
-	if album: h.river_album(int(period.right(2)),night)
+	if album and h.colors.id=="north": h.prairie_album(int(period.right(2)),night)
+	elif album: h.river_album(int(period.right(2)),night)
 	else: back.call()
 
 func layout() -> void:
@@ -121,6 +122,13 @@ func load_scene() -> void:
 			wash = ImageTexture.create_from_image(pixels)
 	image.backdrop = true
 	image.size = image.art.get_size()
+	if style=="north":
+		image.river_album = album
+		image.size = Vector2(720,450)
+		friend = preload("res://themes/prairie_scene.gd").new({"scene":number,"night":night},amount)
+		friend.size = image.size
+		friend.in_viewer = true
+		image.add_child(friend)
 	if south:
 		image.river_album = album
 		image.size = Boat.CANVAS
@@ -152,9 +160,10 @@ func toolbar() -> void:
 	var number := 13 if period.length()==4 else int(period.right(2))
 	button(L.t("返回"),x,y,108,close)
 	button(L.say("竖屏","Portrait") if size.x>size.y else L.say("横屏","Landscape"),right-145,y,145,rotate_view)
-	if south: button(L.say("日景","Day") if night else L.say("夜景","Night"),right-271,y,118,toggle_light)
+	if south or h.colors.id=="north": button(L.say("日景","Day") if night else L.say("夜景","Night"),right-271,y,118,toggle_light)
 	var caption := Art.title(period,h.colors.id)
 	var line: String = (TRANSLATIONS if L.english else VERSES)[number-1] if south else L.say("滑动切换风景  ·  双指缩放","Swipe to browse  ·  Pinch to zoom")
+	if h.colors.id=="north": line = L.say("轻触近景唤马  ·  连点三次唤马群","Tap the foreground for the pony, three times for the herd")
 	var text_y := maxi(y+105,int((size.y-450)*0.25)) if size.x<size.y else y+2
 	var left := x if size.x<size.y else x+124
 	var w := right-left if size.x<size.y else right-left-290
@@ -240,6 +249,13 @@ func end(at: Vector2) -> void:
 		return
 	if delta.length()>16: return
 	var now := Time.get_ticks_msec()
+	if h.colors.id=="north" and friend:
+		# A second tap can be both a zoom reset and part of the herd gesture.
+		var tap := InputEventMouseButton.new()
+		tap.pressed = true
+		tap.button_index = MOUSE_BUTTON_LEFT
+		tap.position = (at-art.position)/art.scale
+		if Rect2(Vector2.ZERO,art.size).has_point(tap.position): friend.touch(tap)
 	if now-last_tap<310 and at.distance_to(last_pos)<50:
 		zoom = 1
 		offset = Vector2.ZERO
@@ -250,7 +266,7 @@ func end(at: Vector2) -> void:
 		last_tap = now
 		last_pos = at
 		hud = not hud
-		if friend:
+		if friend and h.colors.id!="north":
 			var event := InputEventMouseButton.new()
 			event.pressed = true
 			event.button_index = MOUSE_BUTTON_LEFT
