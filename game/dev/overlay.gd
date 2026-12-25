@@ -150,9 +150,7 @@ func row(y: int, titles: Array, actions: Array, selected: int=-1) -> void:
 
 func steps() -> void:
 	# Listing the choices must not increment hints or trigger the scoring rules.
-	var previous: int = h.model.state.hints
 	var proof: Array = h.model.explain(true)
-	h.model.state.hints = previous
 	if proof.is_empty(): return
 	collapse()
 	badge.hide()

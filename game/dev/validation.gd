@@ -44,6 +44,7 @@ func valid(profile: Dictionary) -> bool:
 		if not profile.get(name) is String: return false
 	if profile.lang not in ["zh","en"] or not integer(profile.get("mode"),0,2): return false
 	if not profile.get("link_notes",true) is bool or not profile.get("clean_cage",true) is bool: return false
+	if not profile.get("combo_bubble",true) is bool: return false
 	if not profile.get("show_target",true) is bool or not integer(profile.get("honors_layout",0),0,2): return false
 	if not integer(profile.get("appearance"),0,2) or not integer(profile.get("visit",0)): return false
 	for name in ["intro","timer","clean","sound","music","buzz","advance","dark","focus","peers","region"]:

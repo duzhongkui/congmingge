@@ -1,12 +1,21 @@
 extends Control
 
 signal picked(index: int)
+signal region_hold(index: int)
+signal selection_preview
+
+const HOLD_MS := 500
+const HOLD_DISTANCE := 16.0
+const MOUSE := -1
 var model
 var prefs := {}
 var slide_select := false
 var drag_cell := -1
 var did_slide := false
 var draft_notes := -1
+var pointer := MOUSE
+var hold_origin := Vector2.ZERO
+var hold_deadline := 0
 var region_visible := false
 var mode := 1
 var skin: Dictionary
@@ -44,6 +53,7 @@ var lit := []
 var animation: Tween
 
 func _ready() -> void:
+	set_process(false)
 	number_font = get_theme_default_font()
 	if typeface==1:
 		var variant := FontVariation.new()
@@ -131,38 +141,74 @@ func draw_axes(n: int, step: float, ink: Color, base: Color) -> void:
 			var color := base if strong else (accent if linked else ink.lerp(base,.28))
 			draw_string(note_font,at+Vector2(-19,8),label,HORIZONTAL_ALIGNMENT_CENTER,38,23,color)
 
+# A drag is just a preview until release. A successful hold consumes that
+# gesture immediately, even when the popup captures the eventual release.
+func active_cell() -> int:
+	return drag_cell if drag_cell>=0 else model.selected
+
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		if drag_cell>=0:
-			if event.button_mask & MOUSE_BUTTON_MASK_LEFT: track_cell(event.position)
-			else: drag_cell = -1
-			queue_redraw()
-		return
-	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
-	if coordinates:
+	var touch := event is InputEventScreenTouch or event is InputEventScreenDrag
+	if not touch and not event is InputEventMouse: return
+	if event.device==InputEvent.DEVICE_ID_EMULATION: return
+	var id: int = event.index if touch else MOUSE
+	if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT: return
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if drag_cell<0 or pointer!=id: return
+		if not touch and not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			cancel_drag()
+		else:
+			track_cell(event.position)
+	elif coordinates:
 		if event.pressed: finish_marks()
 	elif event.pressed:
+		if drag_cell>=0: return
+		pointer = id
 		did_slide = false
+		hold_origin = event.position
 		track_cell(event.position)
-		if not slide_select: finish_pick()
-	elif drag_cell>=0:
+		if not slide_select:
+			finish_pick()
+		elif drag_cell>=0 and prefs.get("combo_bubble",true) and region_hold.has_connections():
+			hold_deadline = Time.get_ticks_msec()+HOLD_MS
+			set_process(true)
+	elif drag_cell>=0 and pointer==id:
 		if event.canceled:
-			drag_cell = -1
-			queue_redraw()
+			cancel_drag()
 		else:
 			track_cell(event.position)
 			finish_pick()
 	accept_event()
 
+func _process(_delta: float) -> void:
+	if Time.get_ticks_msec()<hold_deadline: return
+	var cell := drag_cell
+	set_process(false)
+	drag_cell = -1
+	if cell>=0: region_hold.emit(cell)
+	queue_redraw()
+
+func cancel_drag() -> void:
+	set_process(false)
+	drag_cell = -1
+	did_slide = false
+	selection_preview.emit()
+	queue_redraw()
+
 func track_cell(at: Vector2) -> void:
+	if at.distance_to(hold_origin)>HOLD_DISTANCE: set_process(false)
 	if not Rect2(Vector2.ZERO,Vector2.ONE*SIDE).has_point(at): return
 	var p: Vector2 = at*model.n/SIDE
 	var cell: int = int(p.y)*model.n+int(p.x)
-	if drag_cell>=0 and drag_cell!=cell: did_slide = true
+	if drag_cell==cell: return
+	if drag_cell>=0:
+		did_slide = true
+		set_process(false)
 	drag_cell = cell
+	selection_preview.emit()
 	queue_redraw()
 
 func finish_pick() -> void:
+	set_process(false)
 	var cell := drag_cell
 	drag_cell = -1
 	if cell>=0: picked.emit(cell)
@@ -186,7 +232,7 @@ func _draw() -> void:
 	var step := SIDE/n
 	var dense := n>=7
 	var v: Array = model.state["values"]
-	var sel: int = drag_cell if drag_cell>=0 else model.selected
+	var sel := active_cell()
 	var bad: Dictionary = {} if preview_mode or coordinates else model.conflicts(mode)
 	var ink: Color = skin.ink
 	var base: Color = skin.card

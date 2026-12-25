@@ -15,7 +15,7 @@ func fresh(day: String="",intro:=true,keep_skin:=false) -> void:
 	h.dev.date = day
 	var data := {"intro":intro,"lang":h.data.lang,"home_layout":6,"mode":1}
 	# Keep comparison controls stable while resetting game and progression data.
-	for pref in ["music","sound","ambience","ambient_volume","music_volume","sound_volume","south_score","appearance","focus","region","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
+	for pref in ["music","sound","ambience","ambient_volume","music_volume","sound_volume","south_score","appearance","focus","region","combo_bubble","link_notes","note_scale","line_scale","peers","show_target","debug_grid","debug_frame","debug_classic","grace_ms"]:
 		if h.data.has(pref): data[pref] = h.data[pref]
 	var skin: String = h.skins.id
 	h.reload_profile(data)
@@ -498,6 +498,7 @@ func run(id: String) -> void:
 		"board":
 			fresh()
 			launch_board(h.dev.puzzle,arg)
+		"combo": combo_bubble(arg)
 		"last","replay","level","unlock","badge","daily_last": finish_flow(kind)
 		"multiple": multiple()
 		"legacy": legacy()
@@ -530,3 +531,24 @@ func run(id: String) -> void:
 		"surprise":
 			h.home()
 			h.surprise()
+
+func combo_bubble(arg: String) -> void:
+	fresh("",true,true)
+	h.data.combo_bubble = true
+	var id: String = {"6":SAMPLE,"marked":SAMPLE,"9":DENSE}.get(arg,"4-4/203")
+	var m = round_for(id)
+	var cell: int = {"6":10,"marked":10,"9":27}.get(arg,0)
+	match arg:
+		"4":
+			for i in [4,8,12]: m.state["values"][i] = m.answer[i]
+		"marked":
+			m.strike(cell,m.combinations_for(cell).keys()[0])
+			m.state.past.clear()
+		"none":
+			m.state["values"][0] = 1
+			m.state["values"][2] = 1
+		"full": place(m,2)
+	m.selected = cell
+	install(id,m)
+	h.start(id)
+	h.show_region_bubble(cell)

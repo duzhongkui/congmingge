@@ -316,24 +316,42 @@ func enter(d: int, clean: bool,clean_cage:=clean) -> void:
 		toggle_notes(1<<d)
 		return
 	var before := snapshot()
+	_enter_value(selected,d,clean,clean_cage)
+	record(before)
+
+# Apply one popup choice as a single edit. Keep the long-pressed cell
+# selected, including when several other cells are determined.
+func fill_cage(cell: int, as_notes: bool, clean: bool, clean_cage: bool) -> void:
+	var options := cage_options(cell)
+	var before := snapshot()
+	if as_notes:
+		if not options.notes: return
+		for i in options.notes:
+			write_auto_note(i,options.notes[i])
+		state.pencil_used = true
+	else:
+		for i in options.forced:
+			_enter_value(i,options.forced[i],clean,clean_cage)
+	record(before)
+
+func _enter_value(i: int, d: int, clean: bool, clean_cage: bool) -> void:
 	var v: Array = state["values"]
-	if d and d != v[selected] and d != answer[selected]: state.errors += 1
-	if v[selected]!=d: invalidate(selected)
+	if d and d != v[i] and d != answer[i]: state.errors += 1
+	if v[i]!=d: invalidate(i)
 	if d:
-		state.omitted.erase(selected)
-		state.edited_notes.erase(selected)
-	elif not v[selected] and state.notes[selected]:
-		state.edited_notes[selected] = true
-	v[selected] = d
-	state.notes[selected] = 0
-	state.automatic[selected] = 0
+		state.omitted.erase(i)
+		state.edited_notes.erase(i)
+	elif not v[i] and state.notes[i]:
+		state.edited_notes[i] = true
+	v[i] = d
+	state.notes[i] = 0
+	state.automatic[i] = 0
 	if d and (clean or clean_cage):
-		var cleanup := cleanup_after(selected,d,clean,clean_cage)
+		var cleanup := cleanup_after(i,d,clean,clean_cage)
 		for removals in cleanup.values():
 			for j in removals:
 				state.notes[j] &= ~removals[j]
 				state.automatic[j] &= ~removals[j]
-	record(before)
 
 # The hint preview and actual placement share this calculation. A preview never
 # changes the board, even when the player decides to solve the step by hand.
@@ -384,6 +402,44 @@ func combinations_for(i: int) -> Dictionary:
 		by_digits[text].append(row)
 	return by_digits
 
+# A sorted combination may allow different digits in each position.
+# Aggregate the actual placements, never the digits in its display label.
+func cage_masks(cells: Array, combos: Dictionary, marks: Array) -> Dictionary:
+	var masks := {}
+	for i in cells: masks[i] = 0
+	for text in combos:
+		if text in marks: continue
+		for row in combos[text]:
+			for k in cells.size(): masks[cells[k]] |= 1<<row[k]
+	return masks
+
+func cage_options(cell: int) -> Dictionary:
+	var cells: Array = group[cell][1]
+	var marks: Array = state.strikes.get(cells[0],[])
+	var combos := combinations_for(cell)
+	# A proven exclusion invalidates the entire placement, including the
+	# positions of the other digits. Handwritten notes are not constraints.
+	for text in combos.keys():
+		combos[text] = combos[text].filter(func(row):
+			for k in cells.size():
+				if state.excluded.get(cells[k],0) & (1<<row[k]): return false
+			return true)
+		if not combos[text]: combos.erase(text)
+	var masks := cage_masks(cells,combos,marks)
+	var forced := {}
+	var notes := {}
+	for i in cells:
+		if state["values"][i] or not masks[i]: continue
+		var bits: int = masks[i]
+		for digit in range(1,n+1):
+			if bits==(1<<digit): forced[i] = digit
+		if protected_notes(i): continue
+		var allowed := auto_note_mask(i,bits,false)
+		if allowed & ~int(state.notes[i]):
+			# Keep existing notes hidden by a strike so restoring it still works.
+			notes[i] = allowed | int(state.notes[i])
+	return {"groups":combos.keys(),"marks":marks,"forced":forced,"notes":notes}
+
 func rebuild_filter() -> void:
 	filtered.clear()
 	for id in state.strikes:
@@ -391,14 +447,7 @@ func rebuild_filter() -> void:
 		if marks.is_empty(): continue
 		var combos := combinations_for(id)
 		if not combos.keys().any(func(text): return text in marks): continue
-		var cells: Array = group[id][1]
-		var available := {}
-		for cell in cells: available[cell] = 0
-		for text in combos:
-			if text in marks: continue
-			for row in combos[text]:
-				for k in cells.size(): available[cells[k]] |= 1<<row[k]
-		for cell in cells: filtered[cell] = available[cell]
+		filtered.merge(cage_masks(group[id][1],combos,marks))
 
 func visible_notes(i: int, linked:=true) -> int:
 	return state.notes[i] & int(filtered.get(i,-1)) if linked else state.notes[i]
@@ -430,8 +479,23 @@ func candidates(changed: int = -1,digit: int = 0) -> Array:
 				if not state["values"][i]: masks[i] |= 1 << row[k]
 	return masks
 
-# A cell with remaining handwritten candidates stays protected. Once the user
-# clears every candidate, it becomes an ordinary blank cell again.
+# An entirely erased cell is eligible for automatic notes again.
+func protected_notes(i: int) -> bool:
+	return state.notes[i]!=0 and (state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0)
+
+# Proven exclusions survive even an explicit rebuild.
+func auto_note_mask(i: int, bits: int, rebuild: bool) -> int:
+	bits &= ~int(state.excluded.get(i,0))
+	if rebuild or not state.notes[i]: return bits
+	return bits & ~int(state.omitted.get(i,0))
+
+func write_auto_note(i: int, bits: int) -> void:
+	if not state.notes[i]:
+		state.edited_notes.erase(i)
+		state.omitted.erase(i)
+	state.notes[i] = bits
+	state.automatic[i] = bits
+
 func auto_notes(rebuild:=false) -> Dictionary:
 	var before := snapshot()
 	var masks := candidates()
@@ -439,18 +503,13 @@ func auto_notes(rebuild:=false) -> Dictionary:
 	var kept := 0
 	for i in n*n:
 		if state["values"][i]: continue
-		if state.notes[i]==0:
-			state.edited_notes.erase(i)
-			state.omitted.erase(i)
-		var edited: bool = state.notes[i]!=0 and (state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0)
+		var edited := protected_notes(i)
 		if edited and not rebuild:
 			kept += 1
 			continue
-		var bits: int = masks[i] & ~int(state.excluded.get(i,0))
-		if not rebuild: bits &= ~int(state.omitted.get(i,0))
+		var bits := auto_note_mask(i,masks[i],rebuild)
 		if edited or state.notes[i]!=bits: updated += 1
-		state.automatic[i] = bits
-		state.notes[i] = bits
+		write_auto_note(i,bits)
 	if rebuild:
 		if updated: protect_notes(before)
 		state.edited_notes.clear()
@@ -465,9 +524,7 @@ func note_gaps() -> Dictionary:
 	var out := {"protected":0,"excluded":0,"linked":0,"empty":0}
 	for i in n*n:
 		if state["values"][i]: continue
-		var manual: bool = state.notes[i]!=0 and (state.edited_notes.has(i) or (state.notes[i] & ~state.automatic[i])!=0)
-		if manual:
-			continue
+		if protected_notes(i): continue
 		if state.excluded.has(i) and state.excluded[i]:
 			out.excluded += 1
 		elif state.notes[i] and visible_notes(i,true)==0:
@@ -488,7 +545,6 @@ func clear_notes(all_notes: bool) -> void:
 	record(before)
 
 func explain(teaching:=false,limit_for_test:=false,capture:=false) -> Array:
-	state.hints += 1
 	var v: Array = state["values"]
 	for i in n*n:
 		if v[i] and v[i] != answer[i]:

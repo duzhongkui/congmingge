@@ -26,6 +26,47 @@ func tap(pos: Vector2) -> void:
 		click.position = pos
 		view.push_input(click,true)
 
+func mixed_text() -> void:
+	ui.skins.apply("cafe")
+	ui.start("9-5/34")
+	ui.pick(77)
+	ui.hint()
+	assert(ui.model.state.hints==0 and ui.clock.text.ends_with("提示 0"))
+	var sample := "先检查 F9 的笔记。对照行、列和运算区，把空格里漏写的候选数补齐，再比较每个数字能放在哪里。"
+	await snap("hint-f9")
+	await process_frame
+	var rich: RichTextLabel = ui.panel.find_child("HintText",true,false)
+	var parsed := rich.get_parsed_text()
+	assert(parsed.replace("\n","")==sample and parsed.begins_with("先检查 F9 的笔记。对照行"))
+	assert(rich.get_line_width(0)>rich.size.x*0.8 and rich.get_line_count()<=3,parsed)
+	var font := rich.get_theme_font("normal_font")
+	var fs := rich.get_theme_font_size("normal_font_size")
+	var origin := rich.get_global_rect().position+Vector2(0,18)
+	tap(origin+Vector2(font.get_string_size("先检查 F9 ",0,-1,fs).x+10,0))
+	assert(ui.board.pointed==-1)
+	tap(origin+Vector2(font.get_string_size("先检查 ",0,-1,fs).x+9,0))
+	assert(ui.board.pointed==77)
+	var body = preload("res://hints/body.gd")
+	for width in [236,380,574,624]:
+		var wrapped: String = body.wrap_lines("对照 D3 的 30×、9+，再试 1 × 6。\nCompare B4 and C3. [1, 2]",font,fs,width)
+		for token in ["D3","30×","9+","1 × 6。","\nCompare","B4","C3"]:
+			assert(token in wrapped,wrapped)
+		for line in wrapped.split("\n"):
+			assert(font.get_string_size(line,0,-1,fs).x<=width,line)
+	var y: int = ui.bottom_card(ui.game_header("hint"),"D3","bulb",ui.play)
+	ui.reading("D3 and B4 [1, 2] A10 Z3\n"+sample.repeat(4),y+90,100)
+	await process_frame
+	await process_frame
+	rich = ui.panel.find_child("HintText",true,false)
+	assert(rich.get_parsed_text().begins_with("D3 and B4 [1, 2] A10 Z3\n"))
+	assert(ui.board.coordinate_links==[21,28,77])
+	var scroll := rich.get_parent() as ScrollContainer
+	assert(scroll.get_v_scroll_bar().visible)
+	for i in rich.get_line_count():
+		assert(rich.get_line_width(i)<=scroll.size.x-scroll.get_v_scroll_bar().size.x-26)
+	scroll.scroll_vertical = 75
+	assert(scroll.scroll_vertical>0)
+
 func run() -> void:
 	capture = "--capture" in OS.get_cmdline_user_args()
 	view = SubViewport.new()
@@ -63,6 +104,7 @@ func run() -> void:
 		assert(ui.model.snapshot()==before)
 		ui.play()
 		assert(not ui.board.coordinates and ui.board.pointed==-1)
+	await mixed_text()
 	ui.skins.apply("south")
 	ui.data.music = true
 	ui.data.ambience = true

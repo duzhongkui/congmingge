@@ -38,7 +38,7 @@ var lab = preload("res://hints/lab.gd").new(self)
 
 const DEFAULTS := {"games":{}, "wins":{}, "last":"", "dark":false, "clean":true,
 	"timer":true, "mode":1, "sound":true, "buzz":false, "days":{}, "completed":0,
-	"focus":false,"region":false,"note_scale":1.0,"line_scale":1.0,"peers":false,"appearance":0,
+	"focus":false,"region":false,"combo_bubble":true,"note_scale":1.0,"line_scale":1.0,"peers":false,"appearance":0,
 	"ambience":true,"ambient_volume":0.4,"south_score":"auto",
 	"show_target":true,"music_volume":0.40,"sound_volume":0.75,"buzz_strength":0.6,"effects_strength":1.0,
 	"grace_ms":0,"favorites":{},"favorite_sources":{},"wallpaper":"","advance":false,"link_notes":true}
@@ -48,6 +48,8 @@ var music = preload("res://music/player.gd").new()
 var preferences = preload("res://ui/preferences.gd").new(self)
 var victory = preload("res://ui/victory.gd").new(self)
 var teaching = preload("res://ui/teaching.gd").new(self)
+const RegionBubble = preload("res://ui/region_bubble.gd")
+var region_bubble: RegionBubble
 var safe_rect := Rect2()
 var resume_redraws := 0
 var grace_cell := -1
@@ -268,6 +270,9 @@ func screen(name_: String, sample_id: String="") -> void:
 	last_cell = -1
 	digit_keys.clear()
 	note_strip = null
+	if is_instance_valid(region_bubble):
+		region_bubble.close(false)
+		region_bubble = null
 	if panel:
 		remove_child(panel)
 		panel.queue_free()
@@ -943,6 +948,8 @@ func play() -> void:
 	var u := (panel.size.y-base)/317.0
 	board.slide_select = true
 	board.picked.connect(pick)
+	if not lab.active: board.region_hold.connect(show_region_bubble)
+	board.selection_preview.connect(preview_board_selection)
 	var y := base+int(33*u)
 	var tools := 3 if lab.active else 4
 	var width_tool := 676/tools
@@ -1020,65 +1027,27 @@ func animate_card(parent: Control) -> void:
 	for node in panel.get_children().slice(panel.get_node("BottomCard").get_index()):
 		if node.name!="DeveloperOverlay": enter_sheet(node,26)
 
-func hint_text(text_: String) -> RichTextLabel:
-	var body := RichTextLabel.new()
-	body.name = "HintText"
-	body.fit_content = true
-	body.scroll_active = false
-	body.mouse_filter = Control.MOUSE_FILTER_PASS
-	body.add_theme_color_override("default_color",colors.ink)
-	body.add_theme_font_size_override("normal_font_size",27)
-	body.add_theme_font_override("normal_font",theme.default_font)
-	body.add_theme_constant_override("line_separation",6)
-	body.meta_underlined = true
-	body.meta_clicked.connect(board.point_to)
-	var n: int = board.model.n
-	for k in n:
-		var col_name := String.chr(65+k)
-		if (col_name+" 列") in text_ or ("column "+col_name) in text_:
-			board.named_axes.append(k)
-		if ("第 %d 行" % (k+1)) in text_ or ("row %d" % (k+1)) in text_:
-			board.named_axes.append(n+k)
-	var ref := RegEx.create_from_string("(?<![A-Za-z0-9])([A-I])([1-9])(?![A-Za-z0-9])")
-	var pos := 0
-	for hit in ref.search_all(text_):
-		var col := hit.get_string(1).unicode_at(0)-65
-		var row := int(hit.get_string(2))-1
-		if col>=n or row>=n: continue
-		var index := row*n+col
-		if not board.coordinate_links.has(index): board.coordinate_links.append(index)
-		body.add_text(text_.substr(pos,hit.get_start()-pos))
-		body.push_meta(index)
-		body.push_color(colors.key.lerp(colors.ink,.23))
-		body.add_text(hit.get_string())
-		body.pop()
-		body.pop()
-		pos = hit.get_end()
-	body.add_text(text_.substr(pos))
-	board.show_hint_marks(growth.p.effects and data.effects_strength>0)
-	return body
-
 func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 	var area := ScrollContainer.new()
-	area.position = Vector2(59,y)
-	area.size = Vector2(606+scroll_gap,height)
+	var card := panel.get_node_or_null("BottomCard") as Control
+	var in_hint := page=="hint" and card!=null
+	area.position = Vector2(card.position.x+24 if in_hint else 59,y)
+	area.size = Vector2(card.size.x-48 if in_hint else 606+scroll_gap,height)
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	area.scroll_deadzone = 8
 	panel.add_child(area)
-	var body: Control
 	if page=="hint":
-		body = hint_text(text_)
-	else:
-		var plain := Label.new()
-		plain.text = text_
-		plain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		plain.add_theme_color_override("font_color",colors.ink)
-		plain.add_theme_font_size_override("font_size",27)
-		plain.add_theme_constant_override("line_spacing",6)
-		plain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		body = plain
+		preload("res://hints/body.gd").new().setup(self,text_,area)
+		return
+	var body := Label.new()
+	body.text = text_
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_color_override("font_color",colors.ink)
+	body.add_theme_font_size_override("font_size",27)
+	body.add_theme_constant_override("line_spacing",6)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size.x = 580
+	body.size.x = area.size.x-scroll_gap
 	if scroll_gap:
 		var inset := MarginContainer.new()
 		inset.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1088,22 +1057,13 @@ func reading(text_: String,y: int,height: int,scroll_gap:=0) -> void:
 		inset.add_child(body)
 	else:
 		area.add_child(body)
-	if page=="hint":
-		# Keep the same cell under the reader's eye on every page of a proof.
-		var rich := body as RichTextLabel
-		if rich.get_content_height()>height:
-			rich.add_theme_font_size_override("normal_font_size",25)
-			rich.add_theme_constant_override("line_separation",3)
-		if rich.get_content_height()>height:
-			area.size.x = 573
-			var arrow := picture("icons/down.svg",636,area.position.y+area.size.y-34,26,26)
-			arrow.modulate = colors.key
-			var scroll := area.get_v_scroll_bar()
-			scroll.value_changed.connect(func(value): arrow.visible = value+scroll.page<scroll.max_value-1)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo: return
 	var code: int = event.keycode
+	if is_instance_valid(region_bubble) and region_bubble.visible:
+		if code==KEY_ESCAPE: region_bubble.close()
+		return
 	if get_viewport().gui_get_focus_owner() is LineEdit: return
 	if code==KEY_ESCAPE and dev.back(): return
 	if dev.interacting() or page=="finishing": return
@@ -1176,7 +1136,7 @@ func refresh(msg: String="") -> void:
 	update_clock()
 
 func paint_digits() -> void:
-	var notes: int = board.draft_notes if board.draft_notes>=0 else model.visible_notes(model.selected,data.link_notes)
+	var notes: int = board.draft_notes if board.draft_notes>=0 else model.visible_notes(board.active_cell(),data.link_notes)
 	for i in digit_keys.size():
 		var digit: Button = digit_keys[i]
 		style_button(digit,not model.pencil)
@@ -1351,7 +1311,7 @@ func complete_singles() -> void:
 func note_menu() -> void:
 	var y := bottom_card(game_header("notes"),"笔记管理","wand",play)
 	var unit := (panel_height()-y-151)/2
-	var help := L.say("补充时会保留手动修改或清空过的格子。","Filling skips cells you edited or erased.")
+	var help := L.say("保留手写候选数，已清空的格子会重新补充。","Keep hand edits. Empty cells get fresh notes.")
 	label(help,y+74,40,22,43,634).add_theme_color_override("font_color",colors.soft)
 	btn("补充空白笔记",58,y+118,294,fill_notes,unit-10,true,26)
 	btn("重新生成全部笔记",368,y+118,294,ask_rebuild,unit-10,false,26)
@@ -1396,10 +1356,13 @@ func fill_notes(rebuild:=false) -> void:
 	if gaps.empty: msg += L.say("，%d 格暂无可证明候选，请检查错填"," · %d cells have no proven candidate. Check entries") % gaps.empty
 	refresh(msg)
 
-func combinations() -> void:
+func use_combinations() -> void:
 	growth.assist(model.state,"区域组合")
 	growth.event("combo",model.state)
 	persist()
+
+func combinations() -> void:
+	use_combinations()
 	var cage: Array = model.group[model.selected]
 	var unique: Array = model.combinations_for(model.selected).keys()
 	var base := game_header("combinations")
@@ -1435,6 +1398,29 @@ func combinations() -> void:
 		b.add_child(strike)
 		b.set_meta("strike",strike)
 	update_combos(group_id)
+
+func preview_board_selection() -> void:
+	if not model.pencil: return
+	note_strip.reset()
+	paint_digits()
+
+func show_region_bubble(cell: int) -> void:
+	if page!="play" or lab.active or onboarding or not data.combo_bubble: return
+	if is_instance_valid(region_bubble): region_bubble.close(false)
+	last_cell = -1
+	grace_cell = -1
+	model.select_cell(cell)
+	refresh()
+	use_combinations()
+	region_bubble = RegionBubble.new()
+	panel.add_child(region_bubble)
+	region_bubble.fill_requested.connect(fill_region.bind(cell),CONNECT_ONE_SHOT)
+	region_bubble.open(self,cell)
+
+func fill_region(as_notes: bool, cell: int) -> void:
+	if page!="play" or model.selected!=cell: return
+	model.fill_cage(cell,as_notes,data.clean,data.clean_cage)
+	changed()
 
 func update_combos(i: int) -> void:
 	var marks: Array = model.state.strikes.get(i,[])
@@ -1656,6 +1642,9 @@ func _notification(what: int) -> void:
 			persist()
 			_pause_if_playing.call_deferred()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_instance_valid(region_bubble) and region_bubble.visible:
+			region_bubble.close()
+			return
 		if page=="finishing" or dev.back(): return
 		match page:
 			"lab": lab.exit()

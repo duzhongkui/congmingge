@@ -23,6 +23,11 @@ func backup_checks() -> void:
 	bounds()
 	var code: String = backup.encode(ui.data)
 	assert(var_to_bytes(backup.decode(code))==var_to_bytes(ui.data))
+	var old: Dictionary = ui.data.duplicate(true)
+	old.erase("combo_bubble")
+	assert(not backup.decode(backup.encode(old)).is_empty())
+	old.combo_bubble = "invalid"
+	assert(backup.decode(backup.encode(old)).is_empty())
 	for bad in ["",code.left(-1),"CG2"+code.substr(3),code.replace(".PLAYER.",".DEV.")]:
 		backup.preview(bad)
 		assert(backup.pending.is_empty())

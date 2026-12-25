@@ -42,7 +42,8 @@ func ui_check(kind: String,rule: String) -> void:
 	if kind=="values": assert(ui.board.focus_step.source_cells.is_empty())
 	for i in m.answer.size(): assert(ui.board.display_notes(i)==m.visible_notes(i))
 	ui.apply_hint()
-	assert(m.snapshot()==before and m.state.hints==hints+1)
+	assert(m.snapshot()==before and m.state.hints==hints)
+	assert(ui.clock.text.ends_with(ui.L.t("提示 %d") % hints) and "观察提示" in m.state.aids)
 	await snap(kind+"-look")
 	var reveal: Button
 	for button in ui.panel.find_children("*","Button",false,false):
@@ -54,6 +55,7 @@ func ui_check(kind: String,rule: String) -> void:
 	assert(s.technique==rule,str([kind,s.technique,s.changes]))
 	verify_move(m,s)
 	assert(m.snapshot()==before and m.state.hints==hints+1)
+	assert(ui.clock.text.ends_with(ui.L.t("提示 %d") % (hints+1)))
 	assert(ui.growth.star_reasons(m.state)==["检查答案" if kind=="values" else "推理提示"])
 	if kind=="pair": assert(s.changes=={0:[2],3:[2],4:[2,3]})
 	if kind=="partial":

@@ -40,7 +40,7 @@ func _init() -> void:
 			var before = m.snapshot()
 			var trace = m.explain(true)
 			assert(m.snapshot() == before)
-			assert(m.state.hints == 1)
+			assert(m.state.hints == 0) # Generating a trace is read-only.
 			for s in trace:
 				assert(not m.answer[s.target] in s.eliminate)
 			var last = trace.back()

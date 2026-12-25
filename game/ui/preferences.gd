@@ -36,11 +36,12 @@ func open(pause_route: bool,returning:=false) -> void:
 		"advance":L.say("填数后，优先选中同一区域最近的空格。","Select the nearest blank in the same cage first."),
 		"show_target":L.say("在棋盘上方显示当前区域的目标和运算符。","Show the cage target and operator above the grid."),
 		"region":L.say("显示加法、乘法区已填的数字和剩余目标。","Show progress in addition and product cages."),
+		"combo_bubble":L.say("长按看组合，可填入确定数字或补充候选数。","Hold a cage to fill digits or add notes."),
 		"link_notes":L.say("划掉组合时隐藏对应笔记，取消划线后恢复。","Hide notes for crossed-out combinations until restored.")}
 	var names := ["检查方式",L.say("清理行列笔记","Clear row and column notes"),L.say("清理区域笔记","Clear cage notes"),L.say("自动跳格","Auto-advance"),"显示计时",
-		L.say("顶部运算提示","Show target"),L.say("区域计算过程","Cage arithmetic"),L.say("组合联动笔记","Link notes to combinations"),L.say("背景音乐","Music"),"输入音效","手机振动",
+		L.say("顶部运算提示","Show target"),L.say("区域计算过程","Cage arithmetic"),L.say("长按显示区域组合","Long-press cage combinations"),L.say("组合联动笔记","Link notes to combinations"),L.say("背景音乐","Music"),"输入音效","手机振动",
 		L.say("外观","Appearance"),"语言"]
-	var keys := ["mode","clean","clean_cage","advance","timer","show_target","region","link_notes","music","sound","buzz","appearance","lang"]
+	var keys := ["mode","clean","clean_cage","advance","timer","show_target","region","combo_bubble","link_notes","music","sound","buzz","appearance","lang"]
 	var split := keys.find("music")
 	if c.id=="south":
 		var ambient := keys.find("sound")+1

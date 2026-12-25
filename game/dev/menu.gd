@@ -47,6 +47,8 @@ const CASES := {
 	"theme/some":["部分解锁","Partial"],"theme/all":["全部解锁","All unlocked"],
 	"board/empty":["空盘","Empty"],"board/half":["半盘","Half solved"],"board/notes":["自动笔记","Notes"],
 	"board/line":["行列冲突","Duplicate"],"board/cage":["算式冲突","Cage error"],"board/wrong":["仅答案错","Answer only"],
+	"combo/4":["4×4 可填数","4×4 forced"],"combo/6":["6×6 多组合","6×6 choices"],"combo/9":["9×9 滚动","9×9 scroll"],
+	"combo/none":["无可行组合","No match"],"combo/full":["已填满","Complete"],"combo/marked":["已划线","Crossed out"],
 	"replay":["重玩","Replay"],"level":["升级前 1 XP","1 XP to level"],
 	"unlock":["主题前 1 XP","1 XP to theme"],"badge":["成就差 1 题","Next badge"],"daily_last":["每日最后一格","Daily last blank"],
 	"result/record":["刷新纪录","Best time"],"result/legend":["传奇","Legend"],
@@ -240,6 +242,9 @@ func counts(prefix: String) -> void:
 	controls(COUNTS.map(func(n): return str(n)),COUNTS.map(func(n): return h.dev.run.bind(prefix+"/"+str(n))))
 
 func board() -> void:
+	label(L.say("长按区域 · 组合气泡","Long press · cage combinations"),60,24)
+	cases(["combo/4","combo/6","combo/9"])
+	cases(["combo/marked","combo/none","combo/full"])
 	label(L.say("单步提示 · 进入后点提示","Single moves · tap Hint in play"),60,24)
 	cases(["move/pair","move/partial","move/single"])
 	cases(["move/complete","move/bad","move/values"])

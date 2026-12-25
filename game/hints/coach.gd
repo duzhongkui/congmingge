@@ -21,13 +21,11 @@ func begin(lesson:=false) -> void:
 	detailed = false
 	revealed = false
 	var m = h.model
-	var previous: int = m.state.hints
 	var index := 0
 	var direct: bool = h.lab.active and h.lab.targeted
 	if direct:
 		index = h.lab.specified()
 		if index<0:
-			m.state.hints = previous
 			h.lab.menu()
 			h.label("当前盘面无法复现，请重置题目。",204,51,24)
 			return
@@ -36,13 +34,7 @@ func begin(lesson:=false) -> void:
 	else:
 		var move: Dictionary = m.next_hint(h.data.link_notes)
 		h.proof = [move] if move else []
-	# Count a hint once, only after useful content has been obtained.
-	m.state.hints = previous
 	if h.proof.is_empty(): return
-	if h.proof[0].technique not in ["unknown","stalled"]:
-		m.state.hints += 1
-		h.growth.assist(m.state,"观察提示")
-		h.persist()
 	show_level(3 if direct else 1,index)
 
 func remember(s: Dictionary) -> void:
@@ -58,37 +50,32 @@ func remember(s: Dictionary) -> void:
 func account(s: Dictionary) -> void:
 	if reviewing or s.technique in ["unknown","stalled"]: return
 	var state: Dictionary = h.model.state
-	if s.get("live",false):
-		if stage<3 or detailed: return
-		detailed = true
-		h.growth.assist(state,"检查答案" if s.technique=="correct" else "推理提示")
-		state.depth = maxi(3,state.get("depth",0))
-		h.growth.event("hint",state)
-		h.growth.observe(s.technique,state)
-		if s.result:
-			h.growth.event("reveal",state)
-			if h.data.clean or h.data.clean_cage:
-				var cleanup: Dictionary = h.model.cleanup_after(s.target,s.result,h.data.clean,h.data.clean_cage)
-				for group in cleanup.values():
-					for i in group.keys():
-						group[i] &= h.model.visible_notes(i,h.data.link_notes)
-						if not group[i]: group.erase(i)
-				if cleanup.lines or cleanup.regions: s.cleanup = cleanup
-		remember(s)
+	if stage<3:
+		h.growth.assist(state,"观察提示")
 		h.persist()
 		return
-	state.depth = maxi(stage,state.get("depth",0))
-	if stage>=3:
-		if not detailed:
-			h.growth.assist(state,"检查答案" if s.technique=="correct" else "推理提示")
-			h.growth.event("hint",state)
-			detailed = true
-		if stage==3:
-			h.growth.observe(s.technique,state)
-			remember(s)
-		if stage==4 and not revealed:
-			revealed = true
-			h.growth.event("reveal",state)
+	# Count a solution once per request, including direct walkthroughs.
+	var live: bool = s.get("live",false)
+	if live and detailed: return
+	if not detailed:
+		detailed = true
+		state.hints += 1
+		h.growth.assist(state,"检查答案" if s.technique=="correct" else "推理提示")
+		h.growth.event("hint",state)
+	state.depth = maxi(3 if live else stage,state.get("depth",0))
+	if live or stage==3:
+		h.growth.observe(s.technique,state)
+		if live and s.result and (h.data.clean or h.data.clean_cage):
+			var cleanup: Dictionary = h.model.cleanup_after(s.target,s.result,h.data.clean,h.data.clean_cage)
+			for group in cleanup.values():
+				for i in group.keys():
+					group[i] &= h.model.visible_notes(i,h.data.link_notes)
+					if not group[i]: group.erase(i)
+			if cleanup.lines or cleanup.regions: s.cleanup = cleanup
+		remember(s)
+	if not revealed and (s.result if live else stage==4):
+		revealed = true
+		h.growth.event("reveal",state)
 	h.persist()
 
 func show_level(level: int,index:=0) -> void:

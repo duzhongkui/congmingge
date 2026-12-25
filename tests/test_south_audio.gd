@@ -231,6 +231,9 @@ func run() -> void:
 		assert(not ui.data.ambience)
 		assert(ui.data.south_score=="auto" and not ui.data.has("south_hum"))
 	ui.queue_free()
+	# Start the audio drain interval after the players have exited the tree.
+	# A long frame spent swapping scores can otherwise consume the timer.
+	await process_frame
 	await create_timer(.3).timeout
 	print("PASS Jiangnan score, ambient loops, settings, time and playback")
 	quit()
