@@ -233,6 +233,7 @@ func _draw() -> void:
 	var dense := n>=7
 	var v: Array = model.state["values"]
 	var sel := active_cell()
+	var trial: bool = focus_step.get("trial",false)
 	var bad: Dictionary = {} if preview_mode or coordinates else model.conflicts(mode)
 	var ink: Color = skin.ink
 	var base: Color = skin.card
@@ -267,10 +268,13 @@ func _draw() -> void:
 			if i in focus_step.source_cells: bg = base.lerp(Color("65cf91" if focus_step.get("live",false) else "78bfff"),0.38*contrast)
 			if i in focus_step.get("confirmed",[]): bg = base.lerp(Color("5fcf8f"),0.42*contrast)
 			if i == focus_step.target: bg = base.lerp(Color("ffbf39"),0.51*contrast)
-			if focus_step.has("cut"):
+			if focus_step.has("cut") and not trial:
 				if focus_step.cut.has(i) or i in focus_step.conflict: bg = base.lerp(skin.error,0.10)
 				if focus_step.additions.has(i): bg = base.lerp(Color("5ea8ff"),0.14)
-		if i in focus_step.get("conflict",[]): bg = base.lerp(skin.error,0.16*smoothstep(.2,.8,reveal))
+		if i in focus_step.get("conflict",[]):
+			var pulse := 0.16*smoothstep(.2,.8,reveal)
+			if trial: pulse += 0.18*sin(PI*reveal)+0.05
+			bg = base.lerp(skin.error,pulse)
 		if i==pointed: bg = (base if bg.a==0 else bg).lerp(accent,.34*point_strength)
 		var light := 0.0
 		if wave>=0 and waves_from>=0:
@@ -305,9 +309,12 @@ func _draw() -> void:
 		if badge:
 			# Keep the pencil marks legible even on a cell used for a trial digit.
 			var origin_badge := origin+Vector2(step-radius-5,radius+4)
-			if not conflict: draw_circle(origin_badge,radius,Color("ad5813") if i==focus_step.get("assume",-1) else accent,true,-1,true)
-			var tint: Color = Color.WHITE if i==focus_step.get("assume",-1) else base
-			draw_string(number_font,origin_badge+Vector2(-radius,radius*.53),str(focus_step.ghost[i]),1,2*radius,int(radius*1.6),skin.error if conflict else tint)
+			var assumed: bool = i==focus_step.get("assume",-1)
+			var fill: Color = Color("ad5813") if assumed else accent
+			if not conflict or trial: draw_circle(origin_badge,radius,skin.error if conflict else fill,true,-1,true)
+			var tint: Color = Color.WHITE if assumed else base
+			if conflict: tint = Color.WHITE if trial else skin.error
+			draw_string(number_font,origin_badge+Vector2(-radius,radius*.53),str(focus_step.ghost[i]),1,2*radius,int(radius*1.6),tint)
 		if focus_step.get("live",false) and i==focus_step.target and focus_step.get("result",0) and not v[i] and not (written & (1<<focus_step.result)):
 			draw_string(number_font,origin+Vector2(0,step*0.75),str(focus_step.result),1,step,int(step*0.47),accent)
 		elif ghost and not badge and not v[i]:
@@ -336,6 +343,7 @@ func _draw() -> void:
 			for k in n:
 				var removed: bool = show_removals and focus_step.target == i and k+1 in focus_step.eliminate
 				if focus_step.has("cut"): removed = k+1 in focus_step.cut.get(i,[])
+				if trial and not written & (2<<k): removed = false
 				if removed or (notes|changed) & (2 << k):
 					var width := (step-10)/cols
 					var top := (23.0 if n==9 else 25.0) if dense else step*0.33
@@ -366,6 +374,8 @@ func _draw() -> void:
 						var dy := -note_size*0.35
 						var strike := smoothstep(.35,1.0,reveal)
 						draw_line(pos+Vector2(3,dy),pos+Vector2(3+(width-6)*strike,dy),skin.error,2 if dense else 3)
+		if trial and not ghost and not conflict and i!=pointed and i not in focus_step.source_cells:
+			draw_rect(Rect2(origin,Vector2.ONE*step),Color(base,0.26))
 		if dim_unchanged and not differences.has(i): draw_rect(Rect2(origin,Vector2.ONE*step),Color(base,0.77))
 	var smooth: bool = style!=0 or skin.get("antialias_grid",false)
 	var strength: float = prefs.get("line_scale",1.0)

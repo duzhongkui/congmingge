@@ -7,6 +7,8 @@ const Collection = preload("res://themes/collection.gd")
 # Canal Lullaby is a finished stereo mix. Other tracks have two layers.
 # Environmental sound always keeps its own loop and volume.
 const PRAIRIE_SCORES := ["auto","day","night","home"]
+const BOARD_PAGES := ["play","hint","notes","combinations","teaching","snapshots","snapshot_detail","snapshot_confirm"]
+const NORTH_BOARD_GAIN := 0.5
 const SCORES := ["auto","day","night","whisper"]
 var h
 var layers: Array[AudioStreamPlayer] = []
@@ -67,10 +69,24 @@ func south_selection() -> String:
 	var song: String = h.data.get("south_score","auto")
 	return song if song in SCORES else "auto"
 
+func prairie_ambience(month: int,pos:=0.0) -> void:
+	if track!="north" or not h.data.north_ambience: return
+	var name_ := "north_wind"
+	if month in [3,4,6,8,11]: name_ = "north_water"
+	elif month==12: name_ = "north_fire"
+	change_ambience(name_,pos)
+
+func change_ambience(id: String,pos: float) -> void:
+	if id==ambient_track: return
+	var ambience := load_loop(id)
+	if not ambience: return
+	start_loop(lakeside,ambience,pos)
+	ambient_level = 0.0
+	ambient_track = id
+
 func change(k: String,pos:=0.0,seek:=false) -> void:
 	track = track_for(k)
 	var score := track
-	var shore := ""
 	if track=="south":
 		var visit := Jiangnan.gallery(h) if playing_sample and h.page=="peek" else Jiangnan.context(h)
 		match sample_score if sample_score else south_selection():
@@ -79,22 +95,13 @@ func change(k: String,pos:=0.0,seek:=false) -> void:
 			"day": score = "south"
 			_: score = "south_night" if visit.night else "south"
 		if h.data.get("ambience",false):
-			shore = "south_rain" if visit.rain else "south_water"
+			change_ambience("south_rain" if visit.rain else "south_water",pos)
 	if track=="north":
 		var state := North.gallery(h) if playing_sample and h.page=="peek" else North.context(h)
 		var choice := sample_score if sample_score else (selection() if h.skins.id=="north" else "auto")
 		if choice=="home": score = "north_home"
 		elif choice=="night" or (choice=="auto" and state.night): score = "north_night"
-		if h.data.north_ambience:
-			shore = "north_wind"
-			if state.scene in [3,4,6,8,11]: shore = "north_water"
-			elif state.scene==12: shore = "north_fire"
-	if shore and shore!=ambient_track:
-		var ambience := load_loop(shore)
-		if ambience:
-			start_loop(lakeside,ambience,pos)
-			ambient_level = 0.0
-			ambient_track = shore
+		prairie_ambience(state.scene,pos)
 	if (not h.data.music and not sample_score) or (score==arrangement and not seek): return
 	# Load all resources before starting any player to avoid drift on mobile.
 	var finished := score in ["south_whisper","north_home","north_night"]
@@ -173,6 +180,7 @@ func _process(delta: float) -> void:
 	var water := 0.0
 	if not quiet and track=="north" and h.data.north_ambience:
 		water = h.data.north_volume
+		if h.page in BOARD_PAGES: water *= NORTH_BOARD_GAIN
 		if dim>0: water *= 0.22
 	if not quiet and track=="south" and h.data.get("ambience",false):
 		water = h.data.get("ambient_volume",0.4)

@@ -103,7 +103,7 @@ func verified_masks() -> Array:
 	for i in order:
 		masks[i] &= ~int(state.excluded.get(i,0))
 	teaching = false
-	budget = 240
+	budget = TRIAL_BUDGET
 	for i in order:
 		var erased: int = state.omitted.get(i,0)
 		if linked: erased |= ~int(model.filtered.get(i,-1))
@@ -188,6 +188,7 @@ func direct(focus:=-1) -> Dictionary:
 # Gather only the consequences of the selected reason, using the domains as
 # they were BEFORE the first elimination. No propagation or fills in this batch.
 func group_changes(s: Dictionary, before: Array) -> Dictionary:
+	if s.has("bounds") or s.has("bridge") or s.has("spots"): return {s.target:s.eliminate}
 	var keep := {}
 	match s.technique:
 		"naked_2","naked_3","hidden_2","hidden_3","lock":
@@ -326,6 +327,198 @@ func elimination(s: Dictionary,before: Array,changes: Dictionary) -> Dictionary:
 	s.remaining = digits[before[s.target]].filter(func(d): return d not in s.eliminate)
 	return s
 
+# Compare candidate explanations on the SAME verified position. A proposal
+# edits one mask via step(), so restore that mask before considering another.
+func offer(best: Dictionary, effort: int) -> void:
+	var s: Dictionary = trace.pop_back()
+	var i: int = s.target
+	var prior: int = s.context[i]
+	masks[i] = prior
+	var removed: int = prior & visible[i] & ~bits_for(s.remaining)
+	if not removed: return
+	var score: int = effort + 2*s.source_cells.size() - mini(3,digits[removed].size())
+	if s.remaining.size()==1: score -= 5
+	if best.is_empty() or score<best.score:
+		best.score = score
+		best.move = s
+
+func bits_for(items: Array) -> int:
+	var bits := 0
+	for d in items: bits |= 1<<d
+	return bits
+
+# Independent extremes are safe bounds even if two maxima cannot coexist.
+# The actual elimination has also been checked by projecting all placements.
+func bound(g: int,i: int,removed: int) -> Dictionary:
+	var clue: String = cages[g][0]
+	var op := clue.right(1)
+	if op not in ["+","×"]: return {}
+	var goal := int(clue.left(-1))
+	for upper in [true,false]:
+		var parts := {}
+		var limit := 0 if op=="+" else 1
+		for j in cages[g][1]:
+			if j==i: continue
+			var choices: Array = digits[masks[j]]
+			if not choices: return {}
+			var d: int = choices.back() if upper else choices.front()
+			parts[j] = d
+			limit = limit+d if op=="+" else limit*d
+		var gone := 0
+		for d in digits[removed]:
+			var total: int = limit+d if op=="+" else limit*d
+			if (upper and total<goal) or (not upper and total>goal): gone |= 1<<d
+		if gone:
+			return {"parts":parts,"upper":upper,"removed":gone}
+	return {}
+
+func local_logic(focus: int) -> bool:
+	var best := {}
+	for g in cages.size():
+		var cells: Array = cages[g][1]
+		if cells.size()<2: continue
+		options[g] = allowed(g,masks)
+		if (focus>=0 and focus not in cells) or options[g].is_empty(): continue
+		var bits := project(g,options[g])
+		for k in cells.size():
+			var i: int = cells[k]
+			if focus>=0 and i!=focus: continue
+			var removed: int = masks[i] & visible[i] & ~bits[k]
+			if not removed: continue
+			var bounds := bound(g,i,removed)
+			var keep: int = masks[i] & ~bounds.removed if bounds else bits[k]
+			var s := step("propagation",2,cells,i,keep,"")
+			if bounds: s.bounds = bounds
+			offer(best,1 if bounds else 4+mini(12,options[g].size()))
+	if subset(2,focus): offer(best,6)
+	if lock(focus): offer(best,10)
+	if best.is_empty():
+		if line_in_cage(focus): return true
+		if subset(3,focus): offer(best,14)
+		if line_math(focus): offer(best,16)
+		compare_line_sums(best,focus)
+	return accept_offer(best)
+
+func accept_offer(best: Dictionary) -> bool:
+	if not best: return false
+	var chosen: Dictionary = best.move
+	masks[chosen.target] = bits_for(chosen.remaining)
+	trace.append(chosen)
+	return true
+
+# If every possible location for a digit in a line belongs to one cage,
+# that cage must use it on the line. Filter its placements before projecting.
+func line_in_cage(focus: int) -> bool:
+	var best := {}
+	for u in units.size():
+		var line: Array = units[u]
+		for d in range(1,n+1):
+			var spots := []
+			var g := -1
+			for j in line:
+				if not (masks[j] & (1<<d)): continue
+				if g>=0 and owner[j]!=g:
+					g = -1
+					break
+				g = owner[j]
+				spots.append(j)
+			if g<0 or spots.size()<2: continue
+			var cells: Array = cages[g][1]
+			if focus>=0 and focus not in cells: continue
+			var indices := spots.map(func(i): return cells.find(i))
+			var good: Array = options[g].filter(func(row): return indices.any(func(k): return row[k]==d))
+			if not good or good.size()==options[g].size(): continue
+			var bits := project(g,good)
+			for k in cells.size():
+				var i: int = cells[k]
+				if focus>=0 and i!=focus: continue
+				if not (masks[i] & visible[i] & ~bits[k]): continue
+				var s := step("lock",2,cells,i,bits[k],"",0,[],u,1<<d)
+				s.spots = spots
+				s.rows = good
+				offer(best,8+good.size())
+	return accept_offer(best)
+
+# Group only immediate consequences of this deduction. Compare the supported
+# placements before and after it so unrelated stale notes are untouched.
+func linked_removals(s: Dictionary,before: Array) -> void:
+	if s.technique in ["contradiction","propagation","joint"]: return
+	var updated := before.duplicate()
+	var touched := {}
+	for i in s.changes:
+		updated[i] &= ~bits_for(s.changes[i])
+		if digits[updated[i]].size()==1: return
+		touched[owner[i]] = true
+	var follow := []
+	for g in touched:
+		var cells: Array = cages[g][1]
+		var old := allowed(g,before)
+		var now := allowed(g,updated)
+		if not now or old.size()==now.size(): continue
+		var was := project(g,old)
+		var left := project(g,now)
+		var gone := {}
+		for k in cells.size():
+			var j: int = cells[k]
+			var lost: int = was[k] & updated[j] & visible[j] & ~left[k]
+			if lost: gone[j] = digits[lost]
+		if gone:
+			var cause := {}
+			for i in cells:
+				if s.changes.has(i): cause[i] = s.changes[i]
+			var effect := {"cells":cells,"cause":cause,"changes":gone}
+			if old.size()-now.size()<=2:
+				effect.lost = old.filter(func(row): return row not in now)
+			follow.append(effect)
+	if not follow: return
+	s.primary = s.changes.duplicate()
+	s.follow = follow
+	for f in follow:
+		for i in f.changes:
+			s.changes[i] = s.changes.get(i,[])+f.changes[i]
+			s.context[i] = before[i]
+	s.eliminate = s.changes[s.target]
+	s.remaining = digits[before[s.target] & ~bits_for(s.eliminate)]
+
+# Cancel the shared terms of a line total and a crossing sum cage. When
+# each has one extra cell, the difference between those cells is known.
+func compare_line_sums(best: Dictionary,focus: int) -> void:
+	for u in units.size():
+		var line: Array = units[u]
+		var left := n*(n+1)/2
+		var rest := []
+		var terms := []
+		for i in line:
+			var cage: Array = cages[owner[i]]
+			if cage[0].ends_with("+") and cage[1].all(func(j): return j in line):
+				if i!=cage[1][0]: continue
+				terms.append(int(cage[0].left(-1)))
+			elif values[i]: terms.append(values[i])
+			else:
+				rest.append(i)
+				continue
+			left -= int(terms.back())
+		if rest.size()<2 or rest.size()>3: continue
+		for x in rest:
+			var shared := rest.duplicate()
+			shared.erase(x)
+			var cage: Array = cages[owner[shared[0]]]
+			if not cage[0].ends_with("+") or cage[1].size()!=rest.size(): continue
+			if not shared.all(func(j): return j in cage[1]): continue
+			var outside: Array = cage[1].filter(func(j): return j not in line)
+			if outside.size()!=1: continue
+			var y: int = outside[0]
+			var delta := int(cage[0].left(-1))-left
+			for i in [x,y]:
+				if values[i] or (focus>=0 and i!=focus): continue
+				var other: int = y if i==x else x
+				var diff: int = delta if i==y else -delta
+				var keep: int = masks[other]<<diff if diff>=0 else masks[other]>>(-diff)
+				if not (masks[i] & keep) or not (masks[i] & visible[i] & ~keep): continue
+				var s := step("sum",3,rest+[y],i,keep,"",0,[],u)
+				s.bridge = {"terms":terms,"rest":rest,"shared":shared,"extra":y,"left":left,"delta":delta,"other":other}
+				offer(best,15+terms.size())
+
 func selected_move(i: int) -> Dictionary:
 	var missing := missing_notes()
 	var fill := direct(i)
@@ -336,8 +529,8 @@ func selected_move(i: int) -> Dictionary:
 	# player to remove a candidate that is already gone.
 	if masks[i]!=visible[i]: return {}
 	var before := masks.duplicate()
-	budget = 240
-	if propagate(i) or subset(2,i) or lock(i) or line_math(i) or subset(3,i) or joint(i) or contradiction(i):
+	budget = TRIAL_BUDGET
+	if local_logic(i) or joint(i) or contradiction(i):
 		var s: Dictionary = trace.back()
 		return elimination(s,before,group_changes(s,before))
 	return {}
@@ -356,9 +549,21 @@ func choose(wrong: Array) -> Dictionary:
 		var restore := review_pending()
 		if restore: return restore
 	if focus>=0:
+		var original := masks.duplicate()
 		var chosen := selected_move(focus)
-		if chosen: return chosen
+		if chosen:
+			if chosen.has("split"):
+				# Offer a simpler move from the same position, never from
+				# the unconfirmed outcome of the user's requested trial.
+				masks = original
+				trace.clear()
+				var other := placement(immediate) if immediate else whole_board(false)
+				if other: chosen.alternative = other
+			return chosen
 		if immediate: return placement(immediate)
+	return whole_board(true)
+
+func whole_board(allow_split: bool) -> Dictionary:
 	var fill := direct()
 	# Unit uniqueness depends on comparing notes across cells. First give
 	# the player a chance to write the same candidates the solver can see.
@@ -367,13 +572,13 @@ func choose(wrong: Array) -> Dictionary:
 	var missing := missing_notes()
 	if missing: return missing
 	if fill: return placement(fill)
-	budget = 240
+	budget = TRIAL_BUDGET
 	# When a deduction only validates a mark the player already removed,
 	# accept the proof internally and look for the first visible action.
 	while true:
 		var before := masks.duplicate()
-		if not (finish_pair() or propagate() or subset(2) or lock() or line_math() or subset(3) or joint() or contradiction()):
-			break
+		if not (finish_pair() or short_exit() or local_logic(-1) or joint()):
+			if not simple_trial() and (not allow_split or not contradiction()): break
 		var s: Dictionary = trace.back()
 		var changes := group_changes(s,before)
 		if not changes:
@@ -381,5 +586,43 @@ func choose(wrong: Array) -> Dictionary:
 			var next_fill := direct()
 			if next_fill: return placement(next_fill)
 			continue
-		return elimination(s,before,changes)
-	return record_move("stalled",{order[0]:[]})
+		var move := elimination(s,before,changes)
+		linked_removals(move,before)
+		return move
+	return record_move("stalled",{order[0]:[]}) if allow_split else {}
+
+func short_exit() -> bool:
+	# After five note-only actions, try to settle a pair with at most three
+	# deductions. Never branch here or spend the main search budget on it.
+	var past: Array = model.state.past
+	if past.size()<5: return false
+	for idx in range(1,6):
+		if past[-idx][0]!=values: return false
+	var saved := budget
+	var found := simple_trial(true)
+	budget = saved
+	return found
+
+func simple_trial(short_only:=false) -> bool:
+	var limit := maxi(0,budget-(10 if short_only else 32))
+	for count in [2,3]:
+		if short_only and count>2: break
+		for i in order:
+			if digits[masks[i]].size()!=count: continue
+			for d in digits[masks[i]]:
+				if budget<=limit: return false
+				if not (visible[i] & (1<<d)): continue
+				var trial := masks.duplicate()
+				trial[i] = 1<<d
+				var report := {}
+				var reason := probe(trial,0,report)
+				if not reason: continue
+				if short_only:
+					var detail := {"steps":[]}
+					trial = masks.duplicate()
+					trial[i] = 1<<d
+					probe(trial,0,detail)
+					if dependencies(detail.steps,detail.cells).size()>3: continue
+				trial_step(i,d,reason,report)
+				return true
+	return false

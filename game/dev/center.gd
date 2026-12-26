@@ -91,9 +91,10 @@ func open(paused: bool) -> void:
 		return
 	back_paused = paused
 	for key in ORIGINAL: original[key] = h.get(key)
-	for key in ["pages","frame_index","stage","report","detailed","revealed"]:
+	for key in ["pages","branches","frame_index","stage","report","detailed","revealed"]:
 		coach_state[key] = h.coach.get(key)
 	h.coach.pages = []
+	h.coach.branches = []
 	h.coach.report = ""
 	for key in ["current","targeted","back_paused"]: lab_state[key] = h.lab.get(key)
 	reviews = h.lab.reviews
@@ -143,7 +144,7 @@ func exit() -> void:
 	hour = -1
 	season = 0
 	scene = ""
-	backup.pending = {}
+	backup.reset()
 	# pause_game() normally persists. Leave its write routed to the now idle
 	# sandbox until the original screen is visible, keeping the player's .bak.
 	if back_paused and h.model: h.pause_game()
@@ -152,7 +153,7 @@ func exit() -> void:
 
 func center() -> void:
 	if not active: return
-	backup.pending = {}
+	backup.reset()
 	h.lab.restore()
 	h.coach.reviewing = false
 	if running and h.page!="dev": h.persist()

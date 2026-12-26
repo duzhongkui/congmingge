@@ -181,6 +181,48 @@ static func annotations(n: int, excluded, strikes, premises) -> bool:
 		if not excluded.has(code/10) or not digits(premises[code],n,n): return false
 	return true
 
+static func indices(items,limit: int,first:=0) -> bool:
+	if not items is Array or items.is_empty(): return false
+	for item in items:
+		if not integer(item,first,limit): return false
+	return true
+
+static func edits(changes,n: int) -> bool:
+	if not changes is Dictionary: return false
+	for i in changes:
+		if not integer(i,0,n*n-1) or not indices(changes[i],n,1): return false
+	return true
+
+static func evidence(s: Dictionary,n: int) -> bool:
+	if s.has("bounds"):
+		var b = s.bounds
+		if not b is Dictionary or not b.get("upper") is bool or not b.get("parts") is Dictionary: return false
+		for i in b.parts:
+			if not integer(i,0,n*n-1) or not integer(b.parts[i],1,n): return false
+	if s.has("bridge"):
+		var b = s.bridge
+		if not b is Dictionary or not b.get("delta") is int or not integer(b.get("left")): return false
+		for name in ["rest","shared"]:
+			if not indices(b.get(name),n*n-1): return false
+		for name in ["extra","other"]:
+			if not integer(b.get(name),0,n*n-1): return false
+		if not b.rest.any(func(i): return i not in b.shared): return false
+		if not indices(b.get("terms"),n*(n+1)/2,1) or not integer(s.get("unit"),0,2*n-1): return false
+	if s.has("spots"):
+		if not indices(s.spots,n*n-1) or not indices(s.get("reserved"),n,1): return false
+		if not s.get("rows") is Array or not integer(s.get("unit"),0,2*n-1): return false
+		for row in s.rows:
+			if not indices(row,n,1): return false
+	if s.has("follow"):
+		if not edits(s.get("primary"),n) or not s.primary.has(s.target) or not s.follow is Array: return false
+		for part in s.follow:
+			if not part is Dictionary or not indices(part.get("cells"),n*n-1): return false
+			if not edits(part.get("changes"),n) or not edits(part.get("cause"),n): return false
+			if not part.get("lost",[]) is Array: return false
+			for row in part.get("lost",[]):
+				if not indices(row,n,1) or row.size()!=part.cells.size(): return false
+	return true
+
 static func review(record,n: int) -> bool:
 	if not record is Dictionary or not digits(record.get("values"),n,n): return false
 	if not integer(record.get("query"),0,n) or not integer(record.get("index")) or not record.get("lang") is bool: return false
@@ -188,12 +230,16 @@ static func review(record,n: int) -> bool:
 	var step = record.get("step")
 	if not step is Dictionary or not Lesson.NAMES.has(step.get("technique")): return false
 	if not integer(step.get("target"),0,n*n-1) or not integer(step.get("result"),0,n): return false
+	if step.has("trial_start"):
+		if not digits(step.trial_start,n,(2<<n)-2): return false
+		for mask in step.trial_start:
+			if not mask or mask&1: return false
+	if step.has("split"):
+		if not integer(step.split,0,n*n-1) or not indices(step.get("choices"),n,1): return false
 	if step.get("live",false):
-		if not step.get("changes") is Dictionary or not step.changes.has(step.target): return false
-		for i in step.changes:
-			if not integer(i,0,n*n-1) or not step.changes[i] is Array: return false
-			for d in step.changes[i]:
-				if not integer(d,1,n): return false
+		if not evidence(step,n): return false
+		if step.technique=="stalled": return false
+		if not edits(step.get("changes"),n) or not step.changes.has(step.target): return false
 		if step.has("cleanup"):
 			if not step.cleanup is Dictionary or not step.result: return false
 			for group in ["lines","regions"]:
@@ -211,6 +257,7 @@ static func review(record,n: int) -> bool:
 		if not step.get(name) is Array: return false
 		for i in step[name]:
 			if not integer(i,0,n*n-1 if name=="source_cells" else n): return false
+	if step.technique=="contradiction" and (not step.eliminate or not step.eliminate[0]): return false
 	return true
 
 static func omissions(cells,n: int) -> bool:

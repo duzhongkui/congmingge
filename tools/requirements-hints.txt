@@ -1,0 +1,3 @@
+# Optional offline audits only. Keep the game and APK independent of Python.
+ortools==9.15.6755
+pandas==2.3.3

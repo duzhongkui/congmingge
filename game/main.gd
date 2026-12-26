@@ -1466,11 +1466,10 @@ func show_hint(stage: int,index:=0) -> void:
 	coach.show_level(stage,index)
 
 func close_hint() -> void:
-	if coach.frame_index>0: coach.render(coach.frame_index-1)
-	else: coach.close()
+	coach.previous_page()
 
 func apply_hint() -> void:
-	if coach.reviewing or page!="hint": return
+	if coach.reviewing or page!="hint" or coach.branches: return
 	var s: Dictionary = proof[proof_index]
 	var last_frame: bool = coach.stage==3 and s.get("live",false) and coach.frame_index>=0 and coach.frame_index==coach.pages.size()-1
 	if coach.stage!=4 and not last_frame: return
@@ -1637,11 +1636,13 @@ func _notification(what: int) -> void:
 	if preview: return
 	if what in [NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_APPLICATION_FOCUS_IN]:
 		music.suspend(false)
+		if page=="backups": dev.backup.focus_returned()
 		resume_redraws = 3
 		if data.appearance==2:
 			if page=="home": home()
 			elif page=="pause": pause_game()
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_CLOSE_REQUEST]:
+		if page=="backups" and dev.backup.phase=="picker": dev.backup.interrupted = true
 		if page=="play" and note_strip: note_strip.reset()
 		note_down_at = -1
 		snapshots.down = -1

@@ -5,6 +5,7 @@ const MoveText = preload("res://hints/move_text.gd")
 const Lesson = preload("res://hints/lesson.gd")
 var h
 var pages := []
+var branches := []
 var frame_index := -1
 var stage := 0
 var reviewing := false
@@ -80,10 +81,15 @@ func account(s: Dictionary) -> void:
 
 func show_level(level: int,index:=0) -> void:
 	stage = level
+	branches = []
 	frame_index = -1
 	h.proof_index = index
 	var s: Dictionary = h.proof[index]
+	if level>=3: s.erase("alternative")
 	account(s)
+	if level<3 and s.has("alternative"):
+		choose_route(s)
+		return
 	if s.get("live",false) and level!=3:
 		if level<3 and s.technique!="stalled":
 			observation(s)
@@ -91,7 +97,7 @@ func show_level(level: int,index:=0) -> void:
 			move_card(s)
 		return
 	if level==3:
-		pages.clear()
+		pages = []
 		render(0)
 		return
 	var first := level<3
@@ -126,6 +132,26 @@ func show_level(level: int,index:=0) -> void:
 	else:
 		h.btn("自动填入" if s.result else "擦除错格",330,bottom,336,h.apply_hint,84,true)
 
+func choose_route(s: Dictionary) -> void:
+	var at := Lesson.cell(h.model,s.target)
+	var other := Lesson.cell(h.model,s.alternative.target)
+	var y: int = h.bottom_card(h.game_header("hint"),L.say("先看哪一步？","Where to start?"),"bulb",close)
+	h.board.focus_step = {"target":s.target,"source_cells":[s.alternative.target]}
+	var bottom: int = h.panel_height()-119
+	var text := L.say("%s 需要分情况试填。先看 %s 会更简单。","Checking %s involves several cases. There is a simpler move at %s.") % [at,other]
+	h.reading(text,y+89,bottom-y-150)
+	h.label(L.say("先看思路不计次数，也不扣星。","Looking at a clue is free."),bottom-57,50,22,40,640).add_theme_color_override("font_color",h.colors.soft)
+	h.btn(L.say("先看简单一步","Simpler move"),49,bottom,300,select_route.bind(s.alternative),84,true,25)
+	h.btn(L.say("继续分析 %s","Stay with %s") % at,361,bottom,310,select_route.bind(s),84,false,25)
+
+func select_route(move: Dictionary) -> void:
+	move.erase("alternative")
+	h.proof = [move]
+	observation(move)
+
+func trial_title(s: Dictionary) -> String:
+	return L.say("为什么 %s 不能填 %d？","Why can't %s be %d?") % [Lesson.cell(h.model,s.target),s.eliminate[0]]
+
 func observation(s: Dictionary) -> void:
 	var m = h.model
 	var y: int = h.bottom_card(h.game_header("hint"),L.say("观察方向","Where to look"),"bulb",close)
@@ -146,7 +172,8 @@ func observation(s: Dictionary) -> void:
 
 func move_card(s: Dictionary) -> void:
 	var m = h.model
-	var y: int = h.bottom_card(h.game_header("hint"),Lesson.NAMES[s.technique],"bulb",close)
+	var title: String = trial_title(s) if s.technique=="contradiction" else Lesson.NAMES[s.technique]
+	var y: int = h.bottom_card(h.game_header("hint"),title,"bulb",close)
 	h.board.mode = 2
 	h.board.focus_step = MoveText.marks(s,m)
 	h.board.show_removals = not h.board.focus_step.cut.is_empty()
@@ -155,7 +182,8 @@ func move_card(s: Dictionary) -> void:
 	var stalled: bool = s.technique=="stalled"
 	if s.has("cleanup") or s.technique not in ["correct","single","clean_notes","review_notes","line_single","stalled"]:
 		end -= 63
-		h.flat(L.say("查看详细推理","Explain this move"),167,end,385,58,why,"list",23,26)
+		var label := L.say("分情况查看","Explore cases") if s.has("split") else L.say("查看详细推理","Explain this move")
+		h.flat(label,167,end,385,58,why,"list",23,26)
 	h.reading(MoveText.describe(m,s),y+89,end-y-89)
 	if stalled:
 		h.btn("返回",49,bottom,622,close,84,true)
@@ -186,6 +214,51 @@ func card(title: String,phase: int) -> int:
 func why() -> void:
 	show_level(3,h.proof_index)
 
+func open_case(d: int) -> void:
+	var f: Dictionary = pages[frame_index]
+	if not f.has("expand") or d not in f.options: return
+	branches.append([pages,frame_index])
+	pages = f.expand.call(d)
+	render(0)
+
+func parent_case() -> void:
+	var previous: Array = branches.pop_back()
+	pages = previous[0]
+	render(previous[1])
+
+func previous_page() -> void:
+	if frame_index>0: render(frame_index-1)
+	elif branches: parent_case()
+	else: close()
+
+func trial_body(f: Dictionary,y: int,end: int) -> void:
+	var parts := PackedStringArray()
+	for i in f.path: parts.append("%s=%d" % [Lesson.cell(h.model,i),f.path[i]])
+	var shortcut := pages.size()>5 and frame_index<pages.size()-2
+	var trail := "   ".join(parts)
+	if parts.size()<=4: trail = L.t("假设反证")+"   "+trail
+	var caption: Label = h.label(trail,y,45,23,48,449 if shortcut else 621)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	caption.add_theme_color_override("font_color",h.colors.key)
+	h.victory.fit(caption)
+	if shortcut:
+		var last := pages.size()-1
+		if not branches and pages[last].get("path",{}).is_empty(): last -= 1
+		var skip := L.say("查看分支 ›","Cases ›") if pages[last].has("options") else L.say("看冲突 ›","Conflict ›")
+		h.flat(skip,505,y-5,164,54,render.bind(last),"",23)
+	if f.has("options"):
+		var cols := mini(3,f.options.size())
+		var w := 630/cols
+		var rows := ceili(float(f.options.size())/cols)
+		var height := mini(68,(end-y-92)/rows)
+		end -= rows*height+4
+		for k in f.options.size():
+			var d: int = f.options[k]
+			var label := L.say("试 %s = %d  ›","Try %s = %d  ›") % [Lesson.cell(h.model,f.split),d]
+			var b: Button = h.btn(label,48+w*(k%cols),end+height*(k/cols),w-9,open_case.bind(d),height-6,false,24)
+			b.set_meta("trial_digit",d)
+	h.reading(f.text,y+49,end-y-49)
+
 func render(index: int) -> void:
 	var s: Dictionary = h.proof[h.proof_index]
 	var title := L.t("回看") if reviewing else L.say("逐步讲解","Walkthrough")
@@ -198,7 +271,9 @@ func render(index: int) -> void:
 		pages = MoveText.frames(m,s) if s.get("live",false) else Lesson.frames(m,s)
 	frame_index = clampi(index,0,pages.size()-1)
 	var f: Dictionary = pages[frame_index]
-	title += " · "+f.get("title",L.t(Lesson.NAMES[s.technique]))
+	if s.technique=="contradiction":
+		title = trial_title(s)
+	else: title += " · "+f.get("title",L.t(Lesson.NAMES[s.technique]))
 	if pages.size()>1: title += "  %d/%d" % [frame_index+1,pages.size()]
 	var more := frame_index+1<pages.size()
 	var y := card(title,1 if more else 2)
@@ -208,7 +283,7 @@ func render(index: int) -> void:
 	var end := bottom-11
 	if OS.is_debug_build() and h.lab.active and not reviewing:
 		h.flat("",528,y+6,70,66,feedback,"list",22,28).accessibility_name = L.t("这一步没看懂")
-	if not reviewing and h.proof.size()>1:
+	if not reviewing and h.proof.size()>1 and not branches:
 		end -= 61
 		var i: int = h.proof_index
 		h.flat(L.say("上一推理","Prev. move"),44,end,157,58,show_level.bind(3,i-1),"",21).disabled = i==0
@@ -221,7 +296,16 @@ func render(index: int) -> void:
 		for i in 3:
 			var b = h.btn(["1 × 6","2 × 3","2 × 4"][i],50+i*209,end,195,answer_quiz.bind(i),57,false,23)
 			b.set_meta("quiz",i)
-	h.reading(f.text,y+98,end-y-98)
+	if f.has("path"): trial_body(f,y+92,end)
+	else: h.reading(f.text,y+98,end-y-98)
+	if branches:
+		h.btn("上一步",48,bottom,180,previous_page,84,false,24).disabled = frame_index==0
+		if more:
+			h.btn(L.say("返回分支","Back to cases"),240,bottom,200,parent_case,84,false,23)
+			h.btn("下一步",450,bottom,220,render.bind(frame_index+1),84,true,25)
+		else:
+			h.btn(L.say("返回上层分支","Back to cases"),240,bottom,430,parent_case,84,true,25)
+		return
 	if reviewing and not more:
 		h.btn("回到结算",48,bottom,180,close,84,false,24)
 		h.btn("上一步",240,bottom,200,render.bind(frame_index-1),84,false,24).disabled = frame_index==0
@@ -271,6 +355,8 @@ func dismiss() -> void:
 	close()
 
 func close() -> void:
+	branches = []
+	pages = []
 	frame_index = -1
 	if reviewing:
 		reviewing = false

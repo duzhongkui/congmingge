@@ -20,8 +20,8 @@ var budget := 0
 # The offline ranking and lesson fixtures keep their original, stable ordering.
 var teaching := false
 var prefer_short := false
-var deductions := []
-var failure_cells := []
+const TRIAL_DEPTH := 6
+const TRIAL_BUDGET := 240
 var odd_mask := 0
 
 func _init(size_: int, groups: Array) -> void:
@@ -368,53 +368,55 @@ func explain_joint(best: Dictionary) -> bool:
 		entry.links = best.links
 	return true
 
-# Keep only consequences on the path to the conflict. Unrelated cells may
-# also have become singletons during the same sweep of the board.
-func conflict_at(cells: Array,parents: Dictionary) -> void:
-	failure_cells = cells
-	var needed := cells.duplicate()
-	var index := 0
-	while index<needed.size():
-		for j in parents.get(needed[index],[]):
-			if j not in needed: needed.append(j)
-		index += 1
-	deductions = deductions.filter(func(row): return row[0] in needed)
+# A search can run with no reporting, a small summary, or a full trace on
+# demand. Never accept a partial split as proof, even on budget exhaustion.
+# Trace only deductions used by this conflict or case split. The chooser
+# and the walkthrough use the same measure of explanation length.
+static func dependencies(events: Array,targets: Array) -> Dictionary:
+	var needed := targets.duplicate()
+	var used := {}
+	for j in range(events.size()-1,-1,-1):
+		var e: Dictionary = events[j]
+		for k in e.cells.size():
+			if e.before[k]==e.after[k] or e.cells[k] not in needed: continue
+			used[j] = true
+			for i in e.get("sources",e.cells):
+				if i not in needed: needed.append(i)
+			break
+	return used
 
-# Empty reason means no contradiction was proved within this budget.
-func probe(domain: Array, depth: int) -> String:
+func probe(domain: Array, depth: int, report: Variant=null) -> String:
 	budget -= 1
-	var explain := teaching and depth==6
-	var parents := {}
-	if explain:
-		deductions = []
-		failure_cells = []
+	var tracing: bool = report!=null and report.has("steps")
 	var changed := true
 	while changed:
 		changed = false
 		for g in cages.size():
 			var viable := allowed(g,domain)
+			var cells: Array = cages[g][1]
 			if viable.is_empty():
-				if explain:
-					var cells: Array = cages[g][1]
-					conflict_at(cells,parents)
-					if cells.size()==2 and digits[domain[cells[0]]].size()==1 and digits[domain[cells[1]]].size()==1:
-						var a: int = digits[domain[cells[0]]][0]
-						var b: int = digits[domain[cells[1]]][0]
-						var op: String = cages[g][0].right(1)
-						if a!=b or not cells[0] in peers[cells[1]]:
-							return L.say("%s 和 %s 得到 %d %s %d，凑不出要求的 %s","%s and %s give %d %s %d, which cannot make %s") % [location(cells[0]),location(cells[1]),maxi(a,b),op,mini(a,b),cages[g][0].left(-1)]
-				return L.say("从 %s 开始的框就凑不出 %s","the cage at %s can no longer make %s") % [location(cages[g][1][0]),cages[g][0]]
+				if report!=null: report.cells = cells
+				var clue: String = cages[g][0]
+				if cells.size()==2 and digits[domain[cells[0]]].size()==1 and digits[domain[cells[1]]].size()==1:
+					var a: int = digits[domain[cells[0]]][0]
+					var b: int = digits[domain[cells[1]]][0]
+					if a==b and cells[0] in peers[cells[1]]:
+						return duplicate_reason(cells[0],cells[1],a)
+					return L.say("%s 和 %s 得到 %d %s %d，凑不出要求的 %s","%s and %s give %d %s %d, which cannot make %s") % [location(cells[0]),location(cells[1]),maxi(a,b),clue.right(1),mini(a,b),clue.left(-1)]
+				var choices := PackedStringArray()
+				for i in cells:
+					choices.append("%s (%s)" % [location(i),L.say("、",", ").join(digits[domain[i]])])
+				return L.say("%s 的剩余数字无法满足 %s","No combination of %s satisfies %s") % [L.say("、",", ").join(choices),clue]
 			var bits := project(g,viable)
+			var logged := false
 			for k in bits.size():
-				var i: int = cages[g][1][k]
-				if domain[i] != bits[k]:
-					domain[i] = bits[k]
-					if explain:
-						if not parents.has(i): parents[i] = []
-						parents[i].append_array(cages[g][1])
-						if digits[bits[k]].size()==1:
-							deductions.append([i,digits[bits[k]][0],cages[g][1],cages[g][0],viable[0] if viable.size()==1 else []])
-					changed = true
+				var i: int = cells[k]
+				if domain[i]==bits[k]: continue
+				if tracing and not logged:
+					report.steps.append({"cage":g,"cells":cells,"before":cells.map(func(j): return domain[j]),"after":bits})
+					logged = true
+				domain[i] = bits[k]
+				changed = true
 		for u in units.size():
 			var fixed := 0
 			var union := 0
@@ -423,39 +425,64 @@ func probe(domain: Array, depth: int) -> String:
 				if digits[domain[i]].size() == 1:
 					if fixed & domain[i]:
 						var other: int = units[u].filter(func(j): return j!=i and domain[j]==domain[i])[0]
-						if explain: conflict_at([other,i],parents)
-						return L.say("%s 和 %s 都得填 %d，违反了行列不能重复的规则","%s and %s would both need %d in the same line") % [location(other),location(i),digits[domain[i]][0]]
+						if report!=null: report.cells = [other,i]
+						return duplicate_reason(other,i,digits[domain[i]][0])
 					fixed |= domain[i]
 			if union != full:
-				if explain: conflict_at(units[u],parents)
+				if report!=null: report.cells = units[u]
 				return L.say("%s 没有空位能填 %d","%s has no place for %d") % [line_name(u),digits[full & ~union][0]]
 			for i in units[u]:
-				if digits[domain[i]].size() > 1 and domain[i] & fixed:
-					var before: int = domain[i]
-					domain[i] &= ~fixed
-					if explain:
-						var taken: Array = units[u].filter(func(j): return i!=j and digits[domain[j]].size()==1 and domain[j] & before & fixed)
-						if not parents.has(i): parents[i] = []
-						parents[i].append_array(taken)
-						if not domain[i]: conflict_at([i],parents)
-						elif digits[domain[i]].size()==1:
-							deductions.append([i,digits[domain[i]][0],taken,line_name(u),[],digits[before & fixed],digits[before]])
-					if not domain[i]: return L.say("%s 没有可填的数字","%s has no digit left") % location(i)
-					changed = true
-	if depth > 0:
-		var i := smallest(domain)
-		if i >= 0:
-			var branches := []
-			for d in digits[domain[i]]:
-				if budget <= 0: return ""
-				var child := domain.duplicate()
-				child[i] = 1<<d
-				var failure := probe(child,depth-1)
-				if failure.is_empty(): return ""
-				if teaching and depth==6: branches.append("%d → %s" % [d,failure])
-			if branches: return location(i)+" ("+", ".join(branches)+")"
-			return location(i)+L.t("所有分支均矛盾")
-	return ""
+				if digits[domain[i]].size()<=1 or not domain[i] & fixed: continue
+				var before: int = domain[i]
+				domain[i] &= ~fixed
+				if tracing:
+					var taken: Array = units[u].filter(func(j): return i!=j and digits[domain[j]].size()==1 and domain[j] & before & fixed)
+					report.steps.append({"unit":u,"cells":[i],"sources":taken,"before":[before],"after":[domain[i]]})
+				if not domain[i]:
+					if report!=null: report.cells = [i]
+					return L.say("%s 没有可填的数字","%s has no digit left") % location(i)
+				changed = true
+	if depth<=0: return ""
+	var i := smallest(domain)
+	if i<0: return ""
+	var children := {}
+	var choices: Array = digits[domain[i]]
+	for d in choices:
+		if budget<=0: return ""
+		var child := domain.duplicate()
+		child[i] = 1<<d
+		var detail: Variant = {"steps":[]} if tracing else null
+		var failure := probe(child,depth-1,detail)
+		if failure.is_empty(): return ""
+		if tracing:
+			detail.reason = failure
+			children[d] = detail
+	if report!=null:
+		report.split = i
+		report.choices = choices
+		if tracing: report.children = children
+	return L.say("%s 只剩 %s，逐一试填都无法满足棋盘规则","%s can only take %s, and each choice breaks a rule") % [location(i),L.say("、",", ").join(choices)]
+
+func duplicate_reason(a: int,b: int,d: int) -> String:
+	var unit := a/n if a/n==b/n else n+a%n
+	return L.say("%s 的 %s 和 %s 都要填 %d，同一行或列不能重复","In %s, %s and %s would both need %d") % [line_name(unit),location(a),location(b),d]
+
+# Save only the starting domains. The detailed view can replay the same
+# deterministic proof, including after a language change or a finished game.
+func attach_trial(entry: Dictionary, start: Array, report: Dictionary, reason: String) -> void:
+	entry.trial_start = start
+	entry.failure = reason
+	entry.failure_cells = report.get("cells",[])
+	if report.has("split"):
+		entry.split = report.split
+		entry.choices = report.choices
+
+func trial_step(i: int,d: int,reason: String,report: Dictionary) -> void:
+	var start := masks.duplicate() if teaching else []
+	var entry := step("contradiction",4,[i],i,~(1<<d),L.say("如果 %s 填 %d，%s。","If %s is %d, %s.") % [location(i),d,reason])
+	if teaching:
+		attach_trial(entry,start,report,reason)
+		entry.trials = report.get("trials",1)
 
 func smallest(domain: Array) -> int:
 	var best := -1
@@ -475,17 +502,17 @@ func contradiction(focus:=-1) -> bool:
 		if budget <= 0: break
 		var domain := masks.duplicate()
 		domain[i] = 1<<d
-		var reason := probe(domain,6)
+		var report := {}
+		var remaining := budget
+		var reason := probe(domain,TRIAL_DEPTH,report)
 		if reason.is_empty(): continue
-		# Prefer a short direct contradiction to one needing another case split.
-		var cost := deductions.size()+maxi(0,per_digit-budget-1)*n*n
+		report.trials = remaining-budget
+		# Prefer a direct contradiction and then smaller trees. Keep
+		# digit order stable when two proofs take similar amounts of work.
+		var cost := 1+int(report.trials)/8 if report.has("split") else 0
 		if best.is_empty() or cost<best.cost:
-			best = {"d":d,"reason":reason,"deductions":deductions,"cells":failure_cells,"cost":cost}
-		if focus<0: break
+			best = {"d":d,"reason":reason,"report":report,"cost":cost}
+		if focus<0 or cost==0: break
 	if best.is_empty(): return false
-	var entry := step("contradiction",4,[i],i,~(1<<best.d),L.say("如果 %s 填 %d，%s。","If %s is %d, %s.") % [location(i),best.d,best.reason])
-	if teaching:
-		entry.deductions = best.deductions
-		entry.failure = best.reason
-		entry.failure_cells = best.cells
+	trial_step(i,best.d,best.reason,best.report)
 	return true

@@ -58,7 +58,8 @@ func backup_checks() -> void:
 	dev.backups(ui.home)
 	backup.preview(code)
 	backup.confirm()
-	assert(ui.page=="home")
+	assert(ui.page=="backups" and backup.phase=="restored")
+	assert(dev.back() and ui.page=="home")
 	assert(ui.data.games.has("6-4/63") and ui.data.lang==backup.decode(code).lang)
 
 func scoring() -> void:

@@ -1,4 +1,5 @@
 """Two original northern scores, and independent wind, river and hearth beds."""
+import argparse
 import numpy as np
 import soundfile as sf
 from scipy.signal import butter, sosfilt
@@ -52,28 +53,78 @@ def score(home):
 
 
 def environment(name):
-    rng=np.random.default_rng(499)
-    t=np.arange(SR*48)/SR
-    def band(lo,hi):
-        a=sosfilt(butter(3,[lo,hi],btype="bandpass",fs=SR,output="sos"),rng.normal(size=(len(t),2)),axis=0)
-        return a/a.std()
-    if name=='wind':
-        a=band(105,510)+.16*band(1400,5500)
-        a*=(.75+.22*np.sin(t*.76)+.16*np.sin(t*1.37))[:,None]
-        for start,n in [(5,81),(5.56,88),(25,86),(25.8,81),(40,83)]:
-            x=sound('bell',n,.41)
-            j=round(start*SR)
-            a[j:j+len(x)]+=x[:,None]*1.27
-    elif name=='water':
-        a=.65*band(180,560)+.58*band(560,2280)+.2*band(2500,6100)
-        a*=(.85+.12*np.sin(t*1.7)+.09*np.sin(t*2.8))[:,None]
+    """Render short, irregular events with quiet space in between."""
+    rng = np.random.default_rng({"wind": 499, "water": 642, "fire": 225}[name])
+    seconds = 48
+    t = np.arange(SR * seconds) / SR
+    mix = np.zeros((len(t), 2))
+
+    def texture(lo, hi, count):
+        # One coherent source with a little stereo spread, also usable in mono.
+        noise = rng.standard_normal((count, 2))
+        noise[:, 1] = .88 * noise[:, 0] + .475 * noise[:, 1]
+        filt = butter(3, [lo, hi], btype="bandpass", fs=SR, output="sos")
+        x = sosfilt(filt, noise, axis=0)
+        return x / x.std()
+
+    def layer(at, duration, lo, hi, level, pan, power=1.6):
+        start = round(at * SR)
+        end = min(len(t), start + round(duration * SR))
+        if end <= start:
+            return
+        u = np.linspace(0., 1., end - start)
+        swell = np.sin(np.pi * u) ** power
+        swell *= .84 + .16 * np.cos(u * rng.uniform(8., 21.) + rng.uniform(0., 6.))
+        mix[start:end] += (texture(lo, hi, len(u)) * swell[:, None] *
+                           level * np.array([1 - pan, 1 + pan]))
+
+    if name == "wind":
+        # Low gusts and brief swishes of grass. No continuous treble or bells.
+        for at, duration in [(.3, 6.8), (5.4, 4.6), (12.7, 8.9), (21.1, 4.7),
+                             (27.8, 6.2), (32.2, 5.1), (39.1, 8.4)]:
+            pan = rng.uniform(-.25, .25)
+            layer(at, duration, 94, rng.uniform(225, 370), rng.uniform(.58, 1.), pan)
+            layer(at + duration * .26, duration * .55, 250, 520, .24, -pan)
+            for _ in range(3):
+                layer(at + duration * rng.uniform(.2, .72), rng.uniform(.49, 1.32),
+                      410, 920, rng.uniform(.045, .11), -pan)
+    elif name == "water":
+        # Swells along the bank, then smaller ripples and short rising bubbles.
+        for at in [.3, 3.8, 7., 11.8, 15.1, 19.6, 22.8, 28.4, 31.1, 35.8, 40., 44.2]:
+            dur = rng.uniform(2.6, 4.1)
+            pan = rng.uniform(-.22, .22)
+            layer(at, dur, 155, 410, rng.uniform(.45, .82), pan)
+            layer(at + .5, dur * .73, 360, 830, .31, -pan)
+            for _ in range(rng.integers(8, 16)):
+                j = round((at + dur * rng.uniform(.22, .72)) * SR)
+                u = t[:round(SR * .12)]
+                f = rng.uniform(315., 890.)
+                wave = np.sin(2 * np.pi * f * u * (1 + .97 * u))
+                wave *= (1 - np.exp(-u * 520)) * np.exp(-u * rng.uniform(53, 97))
+                mix[j:j+len(u)] += wave[:, None] * rng.uniform(.22, .8) * np.array([1 - pan, 1 + pan])
     else:
-        a=band(72,260)+.24*band(320,2010)
-        for j in rng.integers(0,len(t)-2400,310):
-            a[j:j+2400]+=rng.normal(size=(2400,2))*np.exp(-t[:2400]*145)[:,None]*2.15
-    export(name,a,.033)
+        # Small groups of soft embers instead of broadband, sample-level clicks.
+        for at in [.4, 5., 10.7, 16.2, 22.8, 29.1, 35.2, 41.3]:
+            dur = rng.uniform(4., 6.25)
+            layer(at, dur, 75, 204, rng.uniform(.38, .58), 0., 1.1)
+            layer(at + .6, dur * .64, 180, 460, .12, .09)
+            for _ in range(rng.integers(3, 7)):
+                j = round((at + dur * rng.uniform(.13, .9)) * SR)
+                u = t[:round(SR * .26)]
+                tail = (1 - np.exp(-u * 210)) * np.exp(-u * rng.uniform(21, 46))
+                pop = texture(240, rng.uniform(670, 1320), len(u))
+                mix[j:j+len(u)] += pop * tail[:, None] * rng.uniform(.42, .86)
+
+    # Soft peak control before matching each complete bed at about -40 dBFS.
+    mix = np.tanh(mix * .8)
+    export(name, mix, .0103)
 
 
-if __name__=="__main__":
-    for home in [True,False]: score(home)
-    for name in ['wind','water','fire']: environment(name)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ambience-only", action="store_true")
+    if not parser.parse_args().ambience_only:
+        for home in [True, False]:
+            score(home)
+    for name in ["wind", "water", "fire"]:
+        environment(name)

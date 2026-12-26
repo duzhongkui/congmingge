@@ -7,6 +7,7 @@ const PAGES := [
 var year := 0
 var month := 1
 const CASES := {
+	"trial/b7":["B7 为什么不能填 3","Why not B7 = 3?"],"trial/a4":["A4 为什么不能填 5","Why not A4 = 5?"],
 	"showcase":["快照 · 收尾 · 赏景","Snapshots · Finish · Scenes"],
 	"slots/empty":["空快照位","Empty slots"],"slots/two":["两份快照","Two slots"],
 	"slots/full":["快照已满","Full slots"],"slots/diff":["差异对比","Compare"],
@@ -64,6 +65,17 @@ const CASES := {
 const COUNTS := [0,1,8,9,50]
 var h
 var body: Control
+var show_paths := false
+var paths: Dictionary
+
+func path_cases() -> Dictionary:
+	if paths.is_empty():
+		paths = JSON.parse_string(FileAccess.get_file_as_string("res://data/hint_cases.json"))
+	return paths
+
+func toggle_paths() -> void:
+	show_paths = not show_paths
+	render()
 var y := 0
 
 func _init(host) -> void:
@@ -71,6 +83,9 @@ func _init(host) -> void:
 
 func valid_id(id: String) -> bool:
 	if CASES.has(id): return true
+	if id.begins_with("chain/") or id.begins_with("branch/"):
+		var key := id.substr(id.find("/")+1)
+		return path_cases().has(key) and (id.begins_with("chain/") or paths[key][2]!=null)
 	if id.begins_with("tutorial/"): return id in tutorial_ids()
 	if id.get_slice("/",0)=="solid" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS
 	if id.get_slice("/",0)=="arrival" and id.get_slice_count("/")==2: return id.get_slice("/",1) in h.Kit.IDS.slice(1)
@@ -87,6 +102,10 @@ func title(id: String) -> String:
 	if id.begins_with("tutorial/"): return L.say("教学 ","Step ")+id.get_slice("/",1)
 	if id.get_slice("/",0) in ["solid","arrival"] and id.get_slice("/",1) in h.Kit.IDS: return h.Kit.title(id.get_slice("/",1))
 	if CASES.has(id): return CASES[id][int(L.english)]
+	if id.begins_with("chain/") or id.begins_with("branch/"):
+		var key := id.substr(id.find("/")+1)
+		if id.begins_with("branch/"): return key+L.say(" · 分支"," · Cases")
+		return key+L.say(" · 连排 %d 步"," · %d cuts") % int(path_cases()[key][1])
 	if id.begins_with("stats/"): return L.say("统计 ","Stats ")+id.get_slice("/",1)
 	if id.begins_with("history/"): return L.say("战绩 ","History ")+id.get_slice("/",1)
 	return L.say("测试档","Sandbox")
@@ -245,6 +264,17 @@ func board() -> void:
 	label(L.say("长按区域 · 组合气泡","Long press · cage combinations"),60,24)
 	cases(["combo/4","combo/6","combo/9"])
 	cases(["combo/marked","combo/none","combo/full"])
+	label(L.say("假设反证 · 分情况查看","Trial reasoning · explore cases"),60,24)
+	cases(["trial/b7","trial/a4"])
+	var heading := L.say("长推理题目 · %d 题","Long paths · %d puzzles") % path_cases().size()
+	controls([heading+("  −" if show_paths else "  +")],[toggle_paths])
+	if show_paths:
+		label(L.say("点题号直达连续排除的第一步，也可单独查看分支。","Jump to the first elimination or the first case split."),64,21)
+		var ids := []
+		for key in paths:
+			ids.append("chain/"+key)
+			if paths[key][2]!=null: ids.append("branch/"+key)
+		for j in range(0,ids.size(),2): cases(ids.slice(j,j+2))
 	label(L.say("单步提示 · 进入后点提示","Single moves · tap Hint in play"),60,24)
 	cases(["move/pair","move/partial","move/single"])
 	cases(["move/complete","move/bad","move/values"])
@@ -343,6 +373,9 @@ func saves() -> void:
 	label(L.say("故障模拟 · 仅操作 DEV 存档","Fault tests · DEV save only"))
 	controls([L.say("损坏主档并恢复","Corrupt and recover"),L.say("模拟写入失败","Failed write")],[h.dev.storage_test.bind(true),h.dev.storage_test.bind(false)])
 	cases(["manual"])
+	label(L.say("备份文件读写测试","Backup file tests"))
+	controls([L.say("正常文件","Valid"),L.say("空文件","Empty"),L.say("已损坏","Damaged"),L.say("版本不符","Version")],
+		["valid","empty","damaged","version"].map(func(k): return h.dev.backup.simulate.bind(k)))
 	label(L.say("异常退出后仍默认进入正式环境。重新从设置进入此页，选择继续上次测试。","After restarting the app, your player save loads first. Reopen DEV and resume the test here."),154,24)
 
 func device() -> void:

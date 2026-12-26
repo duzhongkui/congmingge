@@ -108,6 +108,7 @@ func load_scene() -> void:
 	var style: String = h.colors.id
 	var south := style=="south"
 	var number := 13 if period.length()==4 else int(period.right(2))
+	if style=="north": h.music.prairie_ambience(number)
 	var scene := South.sample(number,night) if south else {}
 	var unlocked: bool = h.growth.p.calendar_awards.has(period)
 	var progress: int = h.growth.full_months(period.left(4)) if period.length()==4 else h.growth.p.months.get(period,0)

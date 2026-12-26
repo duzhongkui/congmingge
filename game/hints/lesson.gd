@@ -43,6 +43,15 @@ static func on_line(m,i: int,u: int) -> bool:
 static func direction(m,s: Dictionary) -> String:
 	var at := cell(m,s.target)
 	var line := Rules.axis_name(m.n,axis(m,s))
+	if s.has("spots"):
+		return L.say("看看%s。哪些位置能填 %d？它们属于同一个区域吗？","Check %s. Which cells allow %d? Are they in one cage?") % [line,s.reserved[0]]
+	if s.has("bounds"):
+		var clue: String = m.group[s.target][0]
+		if s.bounds.upper:
+			return L.say("看 %s 所在的 %s 区。其他格都取最大值时，能凑到目标吗？","Look at %s in the %s cage. Can the other cells reach the target even at their maximum?") % [at,clue]
+		return L.say("看 %s 所在的 %s 区。如果其他格都取最小值，会超过目标吗？","Look at %s in the %s cage. Would even the smallest other digits overshoot the target?") % [at,clue]
+	if s.has("bridge"):
+		return L.say("把%s的总和与 %s 区比较。两边都用了哪些格子？","Compare %s with the %s cage. Which cells do they share?") % [line,m.group[s.bridge.extra][0]]
 	match s.technique:
 		"complete_notes":
 			return L.say("先检查 %s 的笔记。对照行、列和运算区，把空格里漏写的候选数补齐，再比较每个数字能放在哪里。","Check the notes at %s. Use the row, column and cage to complete missing notes before comparing possible positions.") % at
@@ -135,6 +144,37 @@ static func alternatives(rows: Array,op: String) -> String:
 		if part not in options: options.append(part)
 	return L.say(" 或 "," or ").join(options)
 
+static func extremes(m,s: Dictionary) -> Array:
+	var b: Dictionary = s.bounds
+	var clue: String = m.group[s.target][0]
+	var high: bool = b.upper
+	var trial: int = s.eliminate.max() if high else s.eliminate.min()
+	var limits := []
+	var total := trial
+	for i in b.parts:
+		var d: int = b.parts[i]
+		limits.append((L.say("%s 最多是 %d","%s is at most %d") if high else L.say("%s 至少是 %d","%s is at least %d")) % [cell(m,i),d])
+		total = total+d if clue.ends_with("+") else total*d
+	var eq := (" "+clue.right(1)+" ").join([trial]+b.parts.values())+" = "+str(total)
+	var intro := L.say("看 %s 区。","In the %s cage, ") % clue+L.say("，",", ").join(limits)+L.say("。",".")
+	var reason := L.say("如果 %s 填 %d，最多得到 %s，达不到 %s。","If %s = %d, the upper bound is %s, short of %s.") if high else L.say("如果 %s 填 %d，至少得到 %s，已经超过 %s。","If %s = %d, the lower bound is %s, above %s.")
+	var body := reason % [cell(m,s.target),trial,eq,clue.left(-1)]
+	if s.eliminate.size()>1: body += L.say("更小的数也不行。","Smaller digits also fail.") if high else L.say("更大的数也不行。","Larger digits also fail.")
+	return [frame(s,intro,{"source_cells":b.parts.keys()}),frame(s,body,{"ghost":{s.target:trial},"assume":s.target})]
+
+static func bridge(m,s: Dictionary) -> Array:
+	var b: Dictionary = s.bridge
+	var total: int = m.n*(m.n+1)/2
+	var x: int = b.rest.filter(func(i): return i not in b.shared)[0]
+	var y: int = b.extra
+	var eq := " − ".join([total]+b.terms)+" = "+str(b.left)
+	var first := L.say("%s的总和是 %d。扣掉已知的部分，%s 合计 %s。","The total for %s is %d. Subtract the known terms. The sum of %s is %s.") % [Rules.axis_name(m.n,s.unit),total,cells(m,b.rest),eq]
+	var relation := cell(m,y)+" = "+cell(m,x)
+	if b.delta: relation += (" + " if b.delta>0 else " − ")+str(absi(b.delta))
+	var second := L.say("%s 区和上式都有 %s。两边去掉相同的格子，得到 %s。","The %s cage and the previous sum share %s. Cancel those cells to get %s.") % [m.group[y][0],cells(m,b.shared),relation]
+	var last := L.say("%s 只能填 %s。按 %s，%s 只能填 %s。","%s allows %s. Using %s, %s is limited to %s.") % [cell(m,b.other),names(allowed(m,s,b.other)),relation,cell(m,s.target),names(s.remaining)]
+	return [frame(s,first,{"source_cells":b.rest}),frame(s,second,{"source_cells":b.shared}),frame(s,last,{"source_cells":[x,y]})]
+
 static func cage(m,s: Dictionary) -> Array:
 	var at := cell(m,s.target)
 	var clue: String = m.group[s.target][0]
@@ -222,6 +262,16 @@ static func subsets(m,s: Dictionary) -> Array:
 static func lock(m,s: Dictionary) -> Array:
 	var u := axis(m,s)
 	var line := Rules.axis_name(m.n,u)
+	if s.has("spots"):
+		var d: int = s.reserved[0]
+		var clue: String = m.group[s.target][0]
+		var marks := {}
+		for i in s.spots: marks[i] = [d]
+		var first := L.say("%s只有 %s 能填 %d。它们都在 %s 区，因此这个区域必须在这些格子里用一次 %d。","In %s, only %s can take %d. The %s cage must use %d in one of those cells.") % [line,cells(m,s.spots),d,clue,d]
+		var last := L.say("保留符合条件的搭配。%s 只能填 %s。","Keep the arrangements that meet this condition. %s can only take %s.") % [cell(m,s.target),names(s.remaining)]
+		if s.rows.size()<=4:
+			last = L.say("可用的组合有 %s。","The possible combinations are %s. ") % alternatives(s.rows,clue.right(1))+last
+		return [frame(s,first,{"source_cells":s.spots,"focus_digits":marks}),frame(s,last)]
 	var in_line: Array = s.source_cells.filter(func(i): return on_line(m,i,u))
 	var clue: String = m.group[s.source_cells[0]][0]
 	var combos := alternatives(s.get("rows",[]),clue.right(1))
@@ -391,34 +441,7 @@ static func joint(m,s: Dictionary) -> Array:
 	return pages
 
 static func contradiction(m,s: Dictionary) -> Array:
-	var ghost := {s.target:s.eliminate[0]}
-	var prompt := L.say("先试试 %s 填 %d。接下来只做临时试填，不会改动棋盘。","Try %s = %d. The trial digits will not change your board.") % [cell(m,s.target),s.eliminate[0]]
-	var pages := [frame(s,prompt,{"ghost":ghost.duplicate(),"assume":s.target})]
-	for row in s.get("deductions",[]):
-		var i: int = row[0]
-		if ghost.has(i): continue
-		var reason := L.say("按 %s 的限制，%s 只能填 %d。","The %s constraint leaves %s with %d.") % [row[3],cell(m,i),row[1]]
-		var confirmed := [i]
-		if row.size()>4 and row[4]:
-			var places := []
-			for k in row[2].size():
-				var j: int = row[2][k]
-				places.append("%s = %d" % [cell(m,j),row[4][k]])
-				if not m.state["values"][j] and not ghost.has(j):
-					ghost[j] = row[4][k]
-					if j!=i: confirmed.append(j)
-			reason = L.say("要满足 %s，只能这样填。%s。","To meet %s, the cells must be %s.") % [row[3],names(places)]
-		elif row.size()>6:
-			reason = L.say("%s 原本可填 %s。%s 已用掉 %s，只剩 %d。","%s could take %s. %s already uses %s, leaving %d.") % [cell(m,i),names(row[6]),row[3],names(row[5]),row[1]]
-		elif row.size()>5:
-			reason = L.say("%s已经用掉 %s，%s 只剩 %d。","In %s, the digits %s are taken, leaving %s with %d.") % [row[3],names(row[5]),cell(m,i),row[1]]
-		ghost[i] = row[1]
-		pages.append(frame(s,reason,{"ghost":ghost.duplicate(),"source_cells":row[2],"confirmed":confirmed,"assume":s.target}))
-	var failure: String = s.why
-	if s.has("failure"):
-		failure = L.say("这样一来，%s。问题出在最初给 %s 试的 %d。","Now %s. This rules out our initial trial of %s = %d.") % [s.failure,cell(m,s.target),s.eliminate[0]]
-	pages.append(frame(s,failure,{"ghost":ghost,"assume":s.target,"conflict":s.get("failure_cells",[])}))
-	return pages
+	return preload("res://hints/trial.gd").frames(m,s)
 
 static func correction(m,s: Dictionary) -> Array:
 	var value: int = m.state["values"][s.target]
@@ -434,6 +457,8 @@ static func correction(m,s: Dictionary) -> Array:
 	return [frame(s,L.say("核对题库答案后，发现 %s 的 %d 填错了。先擦掉它，再根据 %s 重新判断。","The answer key shows that %s = %d is incorrect. Erase it and recheck the %s clue.") % [at,value,clue])]
 
 static func frames(m,s: Dictionary) -> Array:
+	if s.has("bounds"): return extremes(m,s)
+	if s.has("bridge"): return bridge(m,s)
 	match s.technique:
 		"line_single": return line_single(m,s)
 		"cage_single","propagation": return cage(m,s)
@@ -457,11 +482,12 @@ static func brief(m,s: Dictionary) -> String:
 static func candidate(m,i: int,d: int,linked:=true) -> Dictionary:
 	var v: Array = m.state["values"]
 	var solver := preload("res://hints/next_move.gd").new(m,linked)
-	var domain := solver.verified_masks().duplicate()
+	var start := solver.verified_masks().duplicate()
+	var domain := start.duplicate()
 	domain[i] = 1<<d
-	solver.budget = 240
-	solver.teaching = true
-	var reason := solver.probe(domain,6)
+	solver.budget = Rules.TRIAL_BUDGET
+	var report := {}
+	var reason := solver.probe(domain,Rules.TRIAL_DEPTH,report)
 	if reason and book_example(m,{"technique":"joint","target":i,"eliminate":[d]}) and v.count(0)==34:
 		for step in solver.next(v):
 			if book_example(m,step):
@@ -469,6 +495,8 @@ static func candidate(m,i: int,d: int,linked:=true) -> Dictionary:
 				return step
 	var why := L.say("暂时不能排除 %s 的 %d。","Cannot rule out %s = %d yet.") % [cell(m,i),d]
 	if reason: why = L.say("如果 %s 填 %d，%s。","If %s = %d, %s.") % [cell(m,i),d,reason]
-	return {"target":i,"source_cells":m.group[i][1],"technique":"contradiction" if reason else "unknown",
+	var step := {"target":i,"source_cells":m.group[i][1],"technique":"contradiction" if reason else "unknown",
 		"eliminate":[d] if reason else [],"remaining":[],"why":why,"result":0,
-		"context":{i:m.state.notes[i]},"query":d,"deductions":solver.deductions,"failure":reason,"failure_cells":solver.failure_cells}
+		"context":{i:m.state.notes[i]},"query":d}
+	if reason: solver.attach_trial(step,start,report,reason)
+	return step

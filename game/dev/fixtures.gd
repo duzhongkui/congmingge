@@ -302,6 +302,47 @@ func note_protection() -> void:
 	h.start(id)
 	h.refresh(L.say("点自动笔记，首行前三格应保持原样，第四格会补齐。","Tap Auto notes. Only the last cell in row one should fill."))
 
+# Restore the board, not a prepared explanation. Hint uses the live solver.
+func trial_example(kind: String) -> void:
+	fresh("",true,true)
+	var first := kind=="b7"
+	var id := "9-5/18" if first else "9-5/2"
+	var m = round_for(id)
+	var placed := [15,24] if first else [38,47,54,55,72,73]
+	for i in placed: m.state["values"][i] = m.answer[i]
+	m.auto_notes()
+	var excluded := {72:[3,9],76:[3,9],78:[3],79:[9],69:[4],70:[6]} if first else {
+		1:[3,7],19:[3,7],46:[3,7],64:[3],6:[1,5],24:[1,7],33:[1,7],60:[5],27:[2,4,8,9]}
+	for i in excluded: m.dismiss(i,excluded[i])
+	m.state.past.clear()
+	m.selected = 55 if first else 27
+	install(id,m)
+	h.start(id)
+	h.model.select_cell(m.selected)
+	h.hint()
+
+# Replay only the prefix in the sandbox. Keep undo history because the
+# live chooser accounts for consecutive note-only actions.
+func long_path(id: String,branch: bool) -> void:
+	fresh("",true,true)
+	var meta: Array = h.dev.ui.path_cases()[id]
+	var m = round_for(id)
+	m.auto_notes()
+	for k in int(meta[2] if branch else meta[0]):
+		m.selected = m.state["values"].find(0)
+		m.hint_focus = -1
+		var s: Dictionary = m.next_hint()
+		if not s or s.technique=="stalled": break
+		if s.result:
+			m.selected = s.target
+			m.enter(s.result,true)
+		else: m.apply_changes(s)
+	m.selected = maxi(0,m.state["values"].find(0))
+	install(id,m)
+	h.start(id)
+	h.model.hint_focus = -1
+	h.hint()
+
 func move_example(kind: String) -> void:
 	fresh("",true,true)
 	var id := "9-5/70" if kind in ["legend","marks","cage","last_gap"] else "5-4/181"
@@ -473,6 +514,8 @@ func run(id: String) -> void:
 			h.pick(15)
 		"notes": preview_notes(arg)
 		"move": move_example(arg)
+		"trial": trial_example(arg)
+		"chain","branch": long_path(id.substr(kind.length()+1),kind=="branch")
 		"song":
 			fresh()
 			h.skins.owned.south = true

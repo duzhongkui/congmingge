@@ -4,6 +4,7 @@ const L = preload("res://locale.gd")
 const Cleanup = preload("res://hints/cleanup_text.gd")
 const Lesson = preload("res://hints/lesson.gd")
 const Rules = preload("res://reasoner.gd")
+const Trial = preload("res://hints/trial.gd")
 
 static func count(s: Dictionary) -> int:
 	var total := 0
@@ -60,12 +61,37 @@ static func errors(m,s: Dictionary) -> String:
 	return "\n".join(lines)
 
 static func describe(m,s: Dictionary) -> String:
-	var text := explanation(m,s)
+	var text := explanation(m,primary_move(m,s) if s.has("follow") else s)
+	if s.has("follow"):
+		for f in s.follow: text += "\n"+follow_text(m,f)
 	if s.has("cleanup"):
 		for part in Cleanup.sections(m,s): text += "\n"+part.summary
 	return text
 
+static func primary_move(m,s: Dictionary) -> Dictionary:
+	var first := s.duplicate()
+	first.changes = s.primary
+	first.eliminate = first.changes[first.target]
+	first.remaining = Lesson.allowed(m,s,first.target).filter(func(d): return d not in first.eliminate)
+	first.erase("follow")
+	return first
+
+static func follow_text(m,f: Dictionary) -> String:
+	var clue: String = m.group[f.cells[0]][0]
+	var cause := edits(m,{"changes":f.cause})
+	if f.has("lost"):
+		var cage: Array = m.group[f.cells[0]]
+		var equations := PackedStringArray()
+		for row in f.lost: equations.append(Cleanup.equation(m,cage,row))
+		return L.say("划掉 %s 后，下面的搭配不再可用。\n%s\n因此还要划掉 %s。","Removing %s rules out these arrangements.\n%s\nThis also removes %s.") % [cause,"\n".join(equations),edits(m,f)]
+	return L.say("划掉 %s 后，再看 %s 区。剩下的搭配都用不到 %s，一起划掉。","After removing %s, no remaining arrangement in the %s cage can use %s.") % [cause,clue,edits(m,f)]
+
 static func explanation(m,s: Dictionary) -> String:
+	if s.has("bounds") or s.has("bridge") or s.has("spots"):
+		var lines := PackedStringArray()
+		for f in Lesson.frames(m,s): lines.append(f.text)
+		lines.append(L.say("划掉 ","Remove ")+edits(m,s))
+		return "\n".join(lines)
 	var at := Lesson.cell(m,s.target)
 	var where := Lesson.cells(m,s.source_cells)
 	var clue: String = m.group[s.target][0]
@@ -108,7 +134,9 @@ static func explanation(m,s: Dictionary) -> String:
 			text = s.why+L.say("使用标红的数会使总和的奇偶性不符。"," The red digits would give the sum the wrong parity.")
 		"joint":
 			text = L.say("同时检查 %s 和 %s 两个区域。用任一标红的候选数，另一边所有搭配都会与它所在区域的数字同行或同列重复。","Compare the %s and %s cages. Each red candidate forces a repeat in a shared row or column for every arrangement of the other cage.") % [m.group[s.left[0]][0],m.group[s.right[0]][0]]
-		"contradiction": text = s.why
+		"contradiction":
+			if s.has("split"): return Trial.summary(m,s)
+			text = s.why
 		"stalled":
 			return L.say("暂时没有找到能证明的新一步。已保留现有笔记。","No further move was proved. Your notes are unchanged.")
 	if not s.result: text += "\n"+L.say("划掉 ","Remove ")+edits(m,s)
@@ -127,14 +155,27 @@ static func marks(s: Dictionary, m=null) -> Dictionary:
 		if m and s.has("cleanup"): f.cut = Cleanup.cuts(m,s.cleanup)
 	elif s.technique!="stalled":
 		f.cut = s.changes
+		if s.has("split"):
+			f.source_cells = [s.split]
+			f.focus_digits = {s.split:s.choices}
 		if s.has("reserved"):
 			f.focus_digits = {}
-			for i in s.source_cells:
+			for i in s.get("spots",s.source_cells):
 				f.focus_digits[i] = s.reserved.filter(func(d): return s.context.get(i,0) & (1<<d))
 	return f
 
 static func frames(m,s: Dictionary) -> Array:
 	var pages := []
+	if s.has("follow"):
+		pages = frames(m,primary_move(m,s))
+		for f in s.follow:
+			var focus := marks(s)
+			focus.source_cells = f.cells
+			focus.focus_digits = {}
+			focus.cut = f.changes
+			focus.remove = true
+			pages.append({"title":L.say("区域联动","Cage effects"),"text":follow_text(m,f),"focus":focus})
+		return pages
 	if s.technique in ["correct","review_notes","clean_notes","complete_notes","stalled"]:
 		var text := describe(m,s)
 		if s.technique=="complete_notes": text += "\n"+L.say("补入 ","Add ")+edits(m,s)
@@ -163,7 +204,8 @@ static func frames(m,s: Dictionary) -> Array:
 				part.links = s.links.map(func(pair): return [pair[1],pair[0]])
 			pages.append_array(Lesson.frames(m,part))
 	elif s.technique not in ["single","line_single"]: pages = Lesson.frames(m,s)
-	pages.append({"text":explanation(m,s),"focus":marks(s)})
+	var conclusion := explanation(m,s)
+	pages.append({"text":conclusion,"focus":marks(s)})
 	if s.has("cleanup"):
 		for part in Cleanup.sections(m,s):
 			var focus := marks(s)

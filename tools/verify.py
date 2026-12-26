@@ -14,9 +14,9 @@ ENGINE = os.environ.get("GODOT_BIN", r"E:\DevTools\Godot\Godot_v4.8-stable_win64
 JIANGNAN_TESTS = ("jiangnan", "south_audio", "south_keepsakes", "river_swim", "screen_edges")
 SUITES = {
     "prairie": ("prairie", "themes", "screen_edges"),
-    "ui": ("prairie", "experience", "teaching", "region_bubble", "dev", "play", "themes", "collectibles", "showcase", "sky", "hub", "credits", *JIANGNAN_TESTS),
+    "ui": ("prairie", "experience", "teaching", "region_bubble", "dev", "backup_files", "play", "themes", "collectibles", "showcase", "sky", "hub", "credits", *JIANGNAN_TESTS),
     "jiangnan": JIANGNAN_TESTS,
-    "hints": ("single_moves", "notes", "lessons", "hint_text", "hint_board", "play", "growth"),
+    "hints": ("single_moves", "trial_hints", "notes", "lessons", "hint_text", "hint_board", "play", "growth"),
     "growth": ("growth", "hub", "lessons"),
     "rules": ("round", "reasoner"),
 }
@@ -31,6 +31,7 @@ MARKERS = {
     "hub": "PASS hub", "growth": "PASS 100 achievements", "round": "PASS 5300",
     "lessons": "PASS 32 bilingual lessons", "reasoner": "PASS reordered play 5300",
     "hint_text": "PASS Hint text", "hint_board": "PASS Hint coordinates",
+    "trial_hints": "PASS Trial hints", "backup_files": "PASS Backup files",
     "jiangnan": "PASS Jiangnan scroll",
     "credits": "PASS Credits",
     "river_swim": "PASS River swim",
